@@ -556,6 +556,33 @@ test('comment deletion: page and SVG notes use a separate action and fit a reduc
   }
   await done(p);
 });
+test('comment controls: keyboard actions remain reachable in a short visual viewport', async () => {
+  const p = await open('ja', { viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true });
+  await start(p);
+  await note(p, '#dup1', 'Keep or delete explicitly');
+  await openComment(p, '#dup1');
+  await p.evaluate(() => {
+    Object.defineProperty(visualViewport, 'height', { configurable: true, value: 120 });
+    Object.defineProperty(visualViewport, 'offsetTop', { configurable: true, value: 80 });
+    visualViewport.dispatchEvent(new Event('resize'));
+  });
+  const editor = p.locator('#fixwords-note-editor');
+  const box = await editor.boundingBox();
+  assert.ok(box.y >= 80 && box.y + box.height <= 200, 'editor fits the visible viewport');
+  assert.equal(await editor.evaluate(n => getComputedStyle(n).overflowY), 'auto');
+  for (const id of ['#fixwords-note-close', '#fixwords-note-delete']) {
+    await p.keyboard.press('Tab');
+    const action = p.locator(id);
+    assert.equal(await action.evaluate(n => n === document.activeElement), true);
+    const b = await action.boundingBox();
+    assert.ok(b.y >= box.y && b.y + b.height <= box.y + box.height + 1, id + ' scrolls into reach');
+    assert.equal(await p.locator('#fixwords-bar').isVisible(), false);
+  }
+  await p.keyboard.press('Enter');
+  assert.equal(await editor.count(), 0);
+  assert.equal((await stored(p)).notes, undefined);
+  await done(p);
+});
 test('comment close: a pending copy result never exposes its send sheet during a comment', async () => {
   const p = await open('en', {}, () => {
     Object.defineProperty(navigator, 'clipboard', { value: { writeText: () => new Promise(resolve => { window.finishCopy = resolve; }) } });

@@ -571,8 +571,8 @@
     "@media(max-width:600px){#fixwords-bar:not([data-idle]),#fixwords-panel{right:0;bottom:0;width:100%;border-radius:16px 16px 0 0;padding-bottom:max(12px,env(safe-area-inset-bottom,0px));padding-left:max(12px,env(safe-area-inset-left,0px));padding-right:max(12px,env(safe-area-inset-right,0px))}}" +
     ".fixwords-box{fill:none;stroke:#e0a200;stroke-dasharray:3 2;vector-effect:non-scaling-stroke;pointer-events:none}.fixwords-box.changed{fill:rgba(224,162,0,.16);stroke-dasharray:none}" +
     "#fixwords-svg-input{position:absolute;right:auto;bottom:auto;z-index:2147482999;font-size:16px;min-height:44px;padding:8px;border:2px solid #e0a200;border-radius:8px;margin:0}" +
-    "#fixwords-note-editor{position:absolute;right:auto;bottom:auto;z-index:2147482999;display:flex;flex-direction:column;gap:8px;padding:8px;border:2px solid #2563eb;border-radius:8px}" +
-    "#fixwords-note-input{box-sizing:border-box;display:block;width:100%;min-height:44px;margin:0;padding:8px;border:1px solid var(--edge);border-radius:4px;background:var(--surface);color:var(--ink);font:400 16px/1.5 'Hiragino Sans','Yu Gothic','Noto Sans CJK JP',sans-serif;resize:none;overflow:auto}" +
+    "#fixwords-note-editor{position:absolute;right:auto;bottom:auto;z-index:2147482999;display:flex;flex-direction:column;gap:8px;padding:8px;border:2px solid #2563eb;border-radius:8px;overflow-y:auto;overscroll-behavior:contain}" +
+    "#fixwords-note-input{box-sizing:border-box;display:block;flex:none;width:100%;min-height:44px;margin:0;padding:8px;border:1px solid var(--edge);border-radius:4px;background:var(--surface);color:var(--ink);font:400 16px/1.5 'Hiragino Sans','Yu Gothic','Noto Sans CJK JP',sans-serif;resize:none;overflow:auto}" +
     "#fixwords-note-editor button{box-sizing:border-box;flex:none;min-height:44px;margin:0;padding:8px 12px;border:1px solid var(--edge);border-radius:8px;background:var(--surface);color:var(--ink);font:inherit;cursor:pointer;touch-action:manipulation;user-select:none;-webkit-user-select:none;-webkit-tap-highlight-color:transparent;overflow-wrap:anywhere}#fixwords-note-editor button:active{background:var(--edge)}#fixwords-note-editor button:focus-visible,#fixwords-note-input:focus-visible{outline:3px solid var(--accent);outline-offset:1px}#fixwords-note-editor #fixwords-note-delete{color:var(--danger)}" +
     "@media(hover:hover) and (pointer:fine){#fixwords-note-editor button:hover{box-shadow:inset 0 0 0 2px var(--accent)}}" +
     "[data-fixwords-noted]{text-decoration:underline dotted #2563eb 2px;text-underline-offset:4px}.fixwords-box.noted{stroke:#2563eb;stroke-dasharray:1 3;stroke-linecap:round}#fixwords-bar #fixwords-pagenote[data-noted]{box-shadow:inset 0 -3px 0 #2563eb}" +
@@ -863,12 +863,13 @@
     // The page comment uses the viewport's bottom edge: its bar is hidden while the field is open.
     var width = Math.max(0, Math.min(Math.max(280, r.width), v.width - 16));
     noteEditor.style.width = width + "px";
+    noteEditor.style.maxHeight = Math.max(0, v.height - 16) + "px";
     noteEditor.style.left = noteEditor.style.top = "0px";
     noteInput.style.height = "90px";
+    var controls = noteEditor.scrollHeight + noteEditor.offsetHeight - noteEditor.clientHeight - noteInput.offsetHeight;
+    // Shrink the textarea first; in a very short viewport, the editor scrolls to keep both actions reachable.
+    noteInput.style.height = Math.max(44, Math.min(90, v.height - 16 - controls)) + "px";
     var zero = noteEditor.getBoundingClientRect();
-    // Keep both comment actions visible above the software keyboard; only the textarea needs to scroll.
-    noteInput.style.height = Math.max(44, Math.min(90, v.height - 16 - (zero.height - noteInput.offsetHeight))) + "px";
-    zero = noteEditor.getBoundingClientRect();
     var left = Math.max(v.left + 8, Math.min(r.left + (r.width - width) / 2, v.right - width - 8));
     var top = noteTarget.page ? v.bottom - zero.height - 8 : r.bottom + 6;
     if (top + zero.height > v.bottom - 8) top = r.top - zero.height - 6;
