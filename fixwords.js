@@ -64,6 +64,10 @@
     "toolsLabel": "この文言のツール",
     "notePin": "コメントを開く：{text}",
     "noteLabel": "コメントを書く",
+    "noteClose": "コメントを残して閉じる",
+    "noteKeepOriginal": "元のコメントを残して閉じる",
+    "noteDelete": "コメントを削除",
+    "noteEmpty": "コメントなしで閉じる",
     "pendingNotes": "直し {n} か所・コメント {m} 件 ・ まだ送っていません",
     "sharedStatusNotes": "直し {n} か所・コメント {m} 件 ・ 共有済みです",
     "copiedStatusNotes": "直し {n} か所・コメント {m} 件 ・ 送る文章はコピー済みです",
@@ -161,6 +165,10 @@
     "toolsLabel": "Tools for this text",
     "notePin": "Open comment: {text}",
     "noteLabel": "Write a comment",
+    "noteClose": "Save comment and close",
+    "noteKeepOriginal": "Keep original comment and close",
+    "noteDelete": "Delete comment",
+    "noteEmpty": "Close without a comment",
     "pendingNotes": "Changes: {n}, comments: {m} · Not sent yet",
     "sharedStatusNotes": "Changes: {n}, comments: {m} · Shared",
     "copiedStatusNotes": "Changes: {n}, comments: {m} · Copied",
@@ -217,7 +225,7 @@
     });
   }
   var KEY = "fixwords:" + location.pathname;
-  var SKIP = "script, style, noscript, textarea, select, #fixwords-bar, #fixwords-panel, #fixwords-handle, #fixwords-svg-input, #fixwords-note-input, #fixwords-pagenote, [data-no-edit], .fixwords-marks";
+  var SKIP = "script, style, noscript, textarea, select, #fixwords-bar, #fixwords-panel, #fixwords-handle, #fixwords-svg-input, #fixwords-note-editor, #fixwords-pagenote, [data-no-edit], .fixwords-marks";
   if (typeof config.skip === "string" && config.skip.trim()) {
     try {
       document.querySelector(config.skip);
@@ -538,7 +546,7 @@
   function unsent() { return total() > 0 && hash(report()) !== sent; }
   var css = document.createElement("style");
   css.textContent =
-    "#fixwords-svg-input,#fixwords-note-input,#fixwords-bar,#fixwords-panel,#fixwords-handle{--surface:#fff;--ink:#191d22;--edge:rgba(25,29,34,.24);--accent:#0b6e66;--accent-ink:#fff;--amber:#b45309;--danger:#b42318;--muted:#535b65;box-sizing:border-box;position:fixed;right:14px;bottom:14px;z-index:2147483000;background:var(--surface);color:var(--ink);border:1px solid var(--edge);box-shadow:0 4px 24px rgba(0,0,0,.28);font:500 15px/1.5 'Hiragino Sans','Yu Gothic','Noto Sans CJK JP',sans-serif}" +
+    "#fixwords-svg-input,#fixwords-note-editor,#fixwords-bar,#fixwords-panel,#fixwords-handle{--surface:#fff;--ink:#191d22;--edge:rgba(25,29,34,.24);--accent:#0b6e66;--accent-ink:#fff;--amber:#b45309;--danger:#b42318;--muted:#535b65;box-sizing:border-box;position:fixed;right:14px;bottom:14px;z-index:2147483000;background:var(--surface);color:var(--ink);border:1px solid var(--edge);box-shadow:0 4px 24px rgba(0,0,0,.28);font:500 15px/1.5 'Hiragino Sans','Yu Gothic','Noto Sans CJK JP',sans-serif}" +
     "#fixwords-bar,#fixwords-panel{width:min(440px,calc(100vw - 28px));padding:12px;border-radius:16px;opacity:0;transform:translateY(8px);transition:opacity 200ms cubic-bezier(.23,1,.32,1),transform 200ms cubic-bezier(.23,1,.32,1)}" +
     "#fixwords-bar[data-visible],#fixwords-panel[data-visible]{opacity:1;transform:translateY(0)}" +
     "#fixwords-bar button,#fixwords-panel button,#fixwords-handle{box-sizing:border-box;min-width:44px;min-height:44px;font:inherit;border:0;border-radius:10px;background:transparent;color:inherit;padding:8px 12px;cursor:pointer;touch-action:manipulation;user-select:none;-webkit-user-select:none;-webkit-tap-highlight-color:transparent;transition:transform 120ms cubic-bezier(.23,1,.32,1)}" +
@@ -558,12 +566,15 @@
     "#fixwords-panel .fixwords-row button{border:1px solid var(--edge)}#fixwords-notice{display:flex;align-items:center;justify-content:space-between;gap:8px;overflow-wrap:anywhere}#fixwords-notice-text:before{content:'✓ ';color:var(--accent);font-weight:600}#fixwords-notice-text{flex:1;min-width:0;word-break:auto-phrase;display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow:hidden}#fixwords-panel #fixwords-undo{flex:none;border:1px solid var(--accent);color:var(--accent)}#fixwords-panel #fixwords-list-done{width:100%;min-height:48px;margin-top:8px;background:var(--accent);color:var(--accent-ink);font-weight:600}#fixwords-panel #fixwords-reset-all{color:var(--danger)}" +
     "body.fixwords-editing [data-fixwords-editable]{outline:1px dashed #e0a200;outline-offset:3px}body.fixwords-editing [data-fixwords-editable]:focus{outline:2px solid #e0a200;background:rgba(224,162,0,.14)}body.fixwords-editing [data-fixwords-changed]{box-shadow:inset 0 -3px 0 #e0a200}body.fixwords-show-changes [data-fixwords-changed]{background:rgba(255,214,10,.55);outline:2px solid #e0a200;outline-offset:2px;color:#000}" +
     ".fixwords-marks{--surface:#fff;--ink:#191d22;--edge:rgba(25,29,34,.24);--accent:#0b6e66;--accent-ink:#fff}" +
-    "@media(prefers-color-scheme:dark){#fixwords-tools,.fixwords-marks,#fixwords-svg-input,#fixwords-note-input,#fixwords-bar,#fixwords-panel,#fixwords-handle{--surface:#1f2329;--ink:#f2f4f6;--edge:rgba(242,244,246,.3);--accent:#35b3a7;--accent-ink:#191d22;--amber:#fbbf24;--danger:#f97066;--muted:#bdc4cd}}" +
+    "@media(prefers-color-scheme:dark){#fixwords-tools,.fixwords-marks,#fixwords-svg-input,#fixwords-note-editor,#fixwords-bar,#fixwords-panel,#fixwords-handle{--surface:#1f2329;--ink:#f2f4f6;--edge:rgba(242,244,246,.3);--accent:#35b3a7;--accent-ink:#191d22;--amber:#fbbf24;--danger:#f97066;--muted:#bdc4cd}}" +
     "@media(hover:hover) and (pointer:fine){#fixwords-bar button:hover,#fixwords-panel button:hover,#fixwords-handle:hover{box-shadow:inset 0 0 0 2px var(--accent)}body.fixwords-editing [data-fixwords-editable]{cursor:text}}" +
     "@media(max-width:600px){#fixwords-bar:not([data-idle]),#fixwords-panel{right:0;bottom:0;width:100%;border-radius:16px 16px 0 0;padding-bottom:max(12px,env(safe-area-inset-bottom,0px));padding-left:max(12px,env(safe-area-inset-left,0px));padding-right:max(12px,env(safe-area-inset-right,0px))}}" +
     ".fixwords-box{fill:none;stroke:#e0a200;stroke-dasharray:3 2;vector-effect:non-scaling-stroke;pointer-events:none}.fixwords-box.changed{fill:rgba(224,162,0,.16);stroke-dasharray:none}" +
     "#fixwords-svg-input{position:absolute;right:auto;bottom:auto;z-index:2147482999;font-size:16px;min-height:44px;padding:8px;border:2px solid #e0a200;border-radius:8px;margin:0}" +
-    "#fixwords-note-input{display:block;position:absolute;right:auto;bottom:auto;z-index:2147482999;font-size:16px;font-weight:400;min-height:44px;padding:8px;border:2px solid #2563eb;border-radius:8px;margin:0;resize:none;overflow:auto}" +
+    "#fixwords-note-editor{position:absolute;right:auto;bottom:auto;z-index:2147482999;display:flex;flex-direction:column;gap:8px;padding:8px;border:2px solid #2563eb;border-radius:8px;overflow-y:auto;overscroll-behavior:contain}" +
+    "#fixwords-note-input{box-sizing:border-box;display:block;flex:none;width:100%;min-height:44px;margin:0;padding:8px;border:1px solid var(--edge);border-radius:4px;background:var(--surface);color:var(--ink);font:400 16px/1.5 'Hiragino Sans','Yu Gothic','Noto Sans CJK JP',sans-serif;resize:none;overflow:auto}" +
+    "#fixwords-note-editor button{box-sizing:border-box;flex:none;min-height:44px;margin:0;padding:8px 12px;border:1px solid var(--edge);border-radius:8px;background:var(--surface);color:var(--ink);font:inherit;cursor:pointer;touch-action:manipulation;user-select:none;-webkit-user-select:none;-webkit-tap-highlight-color:transparent;overflow-wrap:anywhere}#fixwords-note-editor button:active{background:var(--edge)}#fixwords-note-editor button:focus-visible,#fixwords-note-input:focus-visible{outline:3px solid var(--accent);outline-offset:1px}#fixwords-note-editor #fixwords-note-delete{color:var(--danger)}" +
+    "@media(hover:hover) and (pointer:fine){#fixwords-note-editor button:hover{box-shadow:inset 0 0 0 2px var(--accent)}}" +
     "[data-fixwords-noted]{text-decoration:underline dotted #2563eb 2px;text-underline-offset:4px}.fixwords-box.noted{stroke:#2563eb;stroke-dasharray:1 3;stroke-linecap:round}#fixwords-bar #fixwords-pagenote[data-noted]{box-shadow:inset 0 -3px 0 #2563eb}" +
     "#fixwords-tools{--surface:#fff;--ink:#191d22;--edge:rgba(25,29,34,.24);--accent:#0b6e66;position:absolute;z-index:2147482999;box-sizing:border-box;display:flex;gap:4px;padding:4px;border-radius:12px;background:var(--surface);color:var(--ink);border:1px solid var(--edge);box-shadow:0 2px 12px rgba(0,0,0,.28);font:500 15px/1.5 'Hiragino Sans','Yu Gothic','Noto Sans CJK JP',sans-serif}#fixwords-tools[hidden]{display:none!important}" +
     "#fixwords-tools button{box-sizing:border-box;min-width:44px;min-height:44px;margin:0;font:inherit;border:0;border-radius:8px;background:transparent;color:inherit;padding:6px 12px;cursor:pointer;touch-action:manipulation;user-select:none;-webkit-user-select:none;-webkit-tap-highlight-color:transparent}#fixwords-tools button:focus-visible{outline:3px solid var(--accent);outline-offset:1px}" +
@@ -574,7 +585,7 @@
     ".fixwords-marks button[role=radio]{box-sizing:border-box;display:inline-block;width:auto;min-width:48px;min-height:32px;margin:0;padding:4px 14px;font:inherit;line-height:1.3;letter-spacing:normal;text-transform:none;text-decoration:none;color:var(--ink);background:var(--surface);border:1px solid var(--edge);border-radius:999px;box-shadow:none;cursor:pointer;touch-action:manipulation;-webkit-tap-highlight-color:transparent}" +
     ".fixwords-marks button[role=radio][aria-checked=true]{background:var(--accent);color:var(--accent-ink);border-color:var(--accent);font-weight:600}.fixwords-marks button[role=radio]:focus-visible{outline:3px solid var(--accent);outline-offset:2px}" +
     "@media(pointer:coarse){.fixwords-marks button[role=radio]{min-height:44px;min-width:56px}}" +
-    "@media print{.fixwords-box,.fixwords-note-pin,#fixwords-tools,#fixwords-svg-input,#fixwords-note-input{display:none!important}}" +
+    "@media print{.fixwords-box,.fixwords-note-pin,#fixwords-tools,#fixwords-svg-input,#fixwords-note-editor{display:none!important}}" +
     "@media(prefers-reduced-motion:reduce){#fixwords-bar,#fixwords-panel,#fixwords-bar button,#fixwords-panel button,#fixwords-handle,#fixwords-status{transition:none}}";
   css.textContent +=
     "[data-fixwords-deleted]{background:rgba(180,35,24,.08)!important;text-decoration:line-through;color:#727780}[data-fixwords-deleted] [data-fixwords-changed],[data-fixwords-deleted] [data-fixwords-noted]{background:transparent!important;box-shadow:none!important;outline:none!important;text-decoration:line-through;color:inherit}" +
@@ -662,7 +673,7 @@
   }
   function render() {
     var e = changes().length, d = deletions().length, m = noteCount(), k = markCount(), n = e + d + m, all = n + k, pending = all && unsent(), idle = !editing && !all;
-    bar.hidden = closed || tucked; handle.hidden = !bar.hidden; hide.hidden = idle;
+    bar.hidden = closed || tucked || !!noteInput; handle.hidden = !!noteInput || !bar.hidden; hide.hidden = idle;
     if (idle) bar.setAttribute("data-idle", ""); else bar.removeAttribute("data-idle");
     start.hidden = !idle; status.hidden = idle;
     content.hidden = idle; guide.hidden = !editing || all > 0; reset.hidden = !all;
@@ -839,38 +850,85 @@
     svgInput.focus(); svgInput.select();
   }
   // The comment field: one textarea for an element (target.item) or for the whole page (target.page).
-  var noteInput = null, noteTarget = null;
+  var noteInput = null, noteTarget = null, noteEditor = null, noteClose = null, restoringNoteFocus = false;
+  function viewportRect() {
+    var v = window.visualViewport;
+    var left = v ? v.offsetLeft : 0, top = v ? v.offsetTop : 0;
+    var width = v ? v.width : document.documentElement.clientWidth, height = v ? v.height : window.innerHeight;
+    return { left: left, top: top, width: width, height: height, right: left + width, bottom: top + height };
+  }
   function placeNote() {
     if (!noteInput) return;
-    // The page comment opens above the bar, whose button started it.
-    var node = noteTarget.page ? bar : noteTarget.item.node;
-    var floor = bar.hidden ? window.innerHeight : bar.getBoundingClientRect().top;
-    place(noteInput, node, Math.max(280, node.getBoundingClientRect().width), "below", floor);
+    var v = viewportRect(), r = noteTarget.page ? v : noteTarget.item.node.getBoundingClientRect();
+    // The page comment uses the viewport's bottom edge: its bar is hidden while the field is open.
+    var width = Math.max(0, Math.min(Math.max(280, r.width), v.width - 16));
+    noteEditor.style.width = width + "px";
+    noteEditor.style.maxHeight = Math.max(0, v.height - 16) + "px";
+    noteEditor.style.left = noteEditor.style.top = "0px";
+    noteInput.style.height = "90px";
+    var controls = noteEditor.scrollHeight + noteEditor.offsetHeight - noteEditor.clientHeight - noteInput.offsetHeight;
+    // Shrink the textarea first; in a very short viewport, the editor scrolls to keep both actions reachable.
+    noteInput.style.height = Math.max(44, Math.min(90, v.height - 16 - controls)) + "px";
+    var zero = noteEditor.getBoundingClientRect();
+    var left = Math.max(v.left + 8, Math.min(r.left + (r.width - width) / 2, v.right - width - 8));
+    var top = noteTarget.page ? v.bottom - zero.height - 8 : r.bottom + 6;
+    if (top + zero.height > v.bottom - 8) top = r.top - zero.height - 6;
+    top = Math.max(v.top + 8, Math.min(top, v.bottom - zero.height - 8));
+    noteEditor.style.left = left - zero.left + "px";
+    noteEditor.style.top = top - zero.top + "px";
   }
-  function finishNote(cancel, focus) {
+  function labelNoteClose() {
+    var savedNote = noteTarget.page ? pageNote : noteTarget.item.note;
+    noteClose.textContent = t(cleanNote(noteInput.value) ? "noteClose" : savedNote ? "noteKeepOriginal" : "noteEmpty");
+    placeNote();
+  }
+  function finishNote(cancel, focus, remove) {
     if (!noteInput) return;
-    var input = noteInput, target = noteTarget;
-    var value = cleanNote(input.value);
-    noteInput = null; noteTarget = null;
-    input.remove();
+    var editor = noteEditor, target = noteTarget;
+    // Emptying a draft is never deletion; only the separate delete action clears a saved comment.
+    var value = remove ? "" : cleanNote(noteInput.value) || (target.page ? pageNote : target.item.note);
+    noteInput = null; noteTarget = null; noteEditor = null; noteClose = null;
+    editor.remove(); hideTools();
     if (!cancel) { if (target.page) pageNote = value; else target.item.note = value; }
     hideSheet(); persist(); mark();
-    // While editing, focus goes back to the text (and its toolbar); otherwise to the pin that opened the note.
-    if (focus) (target.returnFocus || (target.page ? pageBtn : editing || !target.item.pin || target.item.pin.hidden ? target.item.node : target.item.pin)).focus();
+    // Return to the text or pin without treating restored focus as a request for its toolbar.
+    if (focus) {
+      var fallback = bar.hidden ? handle : start.hidden ? toggle : start;
+      var next = target.returnFocus || (target.page ? (bar.hidden || pageBtn.hidden ? fallback : pageBtn) :
+        editing ? target.item.node : target.item.pin && !target.item.pin.hidden ? target.item.pin : fallback);
+      restoringNoteFocus = true;
+      try { next.focus(); } finally { restoringNoteFocus = false; }
+    }
   }
   function openNote(target) {
-    finishNote(false, false); hideSheet();
-    noteTarget = target; noteInput = element("textarea", "note-input", document.body);
+    finishNote(false, false); hideSheet(); hideTools();
+    noteTarget = target; noteEditor = element("div", "note-editor", document.body);
+    noteInput = element("textarea", "note-input", noteEditor);
+    noteClose = button("", noteEditor, "note-close");
+    if (target.page ? pageNote : target.item.note) {
+      var noteDelete = button(t("noteDelete"), noteEditor, "note-delete");
+      noteDelete.addEventListener("pointerdown", function (e) { e.preventDefault(); });
+      noteDelete.addEventListener("click", function () { finishNote(false, true, true); });
+    }
     noteInput.rows = 3; noteInput.setAttribute("aria-label", t("noteLabel"));
     if (target.choice) noteInput.placeholder = t("markNotePlaceholder", { choice: target.choice });
     noteInput.value = target.page ? pageNote : target.item.note;
-    noteInput.addEventListener("blur", function () { finishNote(false, false); });
-    noteInput.addEventListener("keydown", function (e) {
+    noteInput.addEventListener("input", labelNoteClose);
+    // Pointer activation keeps the textarea focused until click, including browsers whose blur has no relatedTarget.
+    noteClose.addEventListener("pointerdown", function (e) { e.preventDefault(); });
+    noteClose.addEventListener("click", function () { finishNote(false, true); });
+    var editor = noteEditor;
+    editor.addEventListener("focusout", function (e) {
+      if (e.relatedTarget && editor.contains(e.relatedTarget)) return;
+      if (e.relatedTarget) { finishNote(false, false); return; }
+      setTimeout(function () { if (noteEditor === editor && !editor.contains(document.activeElement)) finishNote(false, false); });
+    });
+    editor.addEventListener("keydown", function (e) {
       // Plain Enter stays a newline (it also confirms IME text); Ctrl/Cmd+Enter saves.
       if (e.key === "Enter" && (e.ctrlKey || e.metaKey) && !composing(e)) { e.preventDefault(); finishNote(false, true); }
       else if (e.key === "Escape" && !composing(e)) { e.preventDefault(); e.stopPropagation(); finishNote(true, true); }
     });
-    placeNote(); noteInput.focus();
+    render(); labelNoteClose(); noteInput.focus();
     if (noteInput) noteInput.setSelectionRange(noteInput.value.length, noteInput.value.length);
   }
   items.forEach(function (it) {
@@ -885,7 +943,8 @@
   function toolNode() { return svgInput && svgItem === toolItem ? svgInput : toolItem.node; }
   function placeTools() {
     if (!toolItem || tools.hidden) return;
-    var r = toolNode().getBoundingClientRect(), viewport = document.documentElement.clientWidth;
+    var r = toolNode().getBoundingClientRect(), v = viewportRect(), viewport = document.documentElement.clientWidth;
+    if (r.bottom <= v.top || r.top >= v.bottom || r.right <= v.left || r.left >= v.right) return hideTools();
     tools.style.left = tools.style.top = "0px";
     var zero = tools.getBoundingClientRect(), w = zero.width, h = zero.height;
     var floor = (bar.hidden ? window.innerHeight : Math.min(bar.getBoundingClientRect().top, window.innerHeight)) - 8;
@@ -910,10 +969,11 @@
     updateTools();
   }
   function hideTools() { toolItem = null; tools.hidden = true; }
-  tools.addEventListener("mousedown", function (e) { e.preventDefault(); });
+  tools.addEventListener("pointerdown", function (e) { e.preventDefault(); });
   commentTool.addEventListener("click", function () {
     var it = toolItem;
     if (!it) return;
+    hideTools();
     if (svgInput && svgItem === it) finishSvg(false, false);
     openNote({ item: it });
   });
@@ -947,17 +1007,25 @@
       if (!toolItem) return;
       var el = document.activeElement;
       if (el === toolNode() || tools.contains(el)) return;
-      if (noteInput && el === noteInput && noteTarget.item === toolItem) return;
       hideTools();
     });
   });
   document.addEventListener("focusin", function (e) {
     var el = e.target;
-    if (!editing || !panel.hidden) { hideTools(); return; }
+    if (!editing || noteInput || restoringNoteFocus || !panel.hidden) { hideTools(); return; }
     if (tools.contains(el) || (svgInput && el === svgInput)) return;
-    if (noteInput && el === noteInput && toolItem && noteTarget.item === toolItem) return;
     var it = items.filter(function (x) { return !x.svg && x.node === el; })[0];
     if (it) showTools(it); else hideTools();
+  });
+  document.addEventListener("pointerdown", function (e) {
+    if (!toolItem || tools.contains(e.target) || toolNode().contains(e.target)) return;
+    hideTools();
+  }, true);
+  document.addEventListener("click", function (e) {
+    // A deliberate click also reopens tools when the text already has restored focus.
+    if (!editing || noteInput || !panel.hidden) return;
+    var it = items.filter(function (x) { return !x.svg && x.node.contains(e.target); })[0];
+    if (it) showTools(it);
   });
   document.addEventListener("keydown", function (e) {
     // Tab leaves the text for its toolbar, and comes back through it.
@@ -966,10 +1034,13 @@
     e.preventDefault(); commentTool.focus();
   });
   var toolFrame = 0;
-  window.addEventListener("scroll", function () {
+  window.addEventListener("scroll", function (e) {
+    placeNote();
+    // Body-level tools must not linger when a scrolling ancestor clips their page anchor (including SVG).
+    if (toolItem && e.target !== document && e.target.contains && e.target.contains(toolItem.node)) return hideTools();
     if (!toolItem || toolFrame) return;
     toolFrame = window.requestAnimationFrame(function () { toolFrame = 0; placeTools(); });
-  }, { passive: true });
+  }, { passive: true, capture: true });
   function setEditing(on) {
     if (!on) { finishSvg(false, false); finishNote(false, false); hideTools(); }
     editing = on;
@@ -1084,7 +1155,7 @@
     if (changed.length) changed[0].node.scrollIntoView({ block: "center", behavior: window.matchMedia("(prefers-reduced-motion:reduce)").matches ? "auto" : "smooth" });
   }
   // A share or copy can settle after the user edited again or folded the bar; its sheet must not open then.
-  function stale(value) { return closed || tucked || report() !== value; }
+  function stale(value) { return closed || tucked || !!noteInput || report() !== value; }
   function result(value, mode) {
     busy = false;
     // Record the hand-off even when stale: the hash only matches if the text comes back to this exact report.
@@ -1193,6 +1264,10 @@
   });
   window.addEventListener("beforeunload", function (e) { if (unsent()) { e.preventDefault(); e.returnValue = ""; } });
   window.addEventListener("resize", function () { layout(); placeSvg(); placeNote(); placeTools(); placePins(); });
+  if (window.visualViewport) {
+    window.visualViewport.addEventListener("resize", placeNote);
+    window.visualViewport.addEventListener("scroll", placeNote);
+  }
   window.addEventListener("load", placePins);
   if (typeof ResizeObserver !== "undefined") { new ResizeObserver(layout).observe(bar); new ResizeObserver(placePins).observe(document.body); }
   if (document.fonts && document.fonts.ready) document.fonts.ready.then(placePins);
