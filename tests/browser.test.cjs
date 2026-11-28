@@ -426,6 +426,195 @@ async function note(p, selector, value, key = 'Control+Enter') {
   await p.locator('#fixwords-note-input').fill(value);
   if (key) await p.keyboard.press(key);
 }
+for (const touch of [false, true]) for (const lang of ['en', 'ja']) {
+  test('comment close: save, keyboard/touch access, reopen and reload (' + lang + ', touch=' + touch + ')', async () => {
+    const p = await open(lang, { viewport: touch ? { width: 390, height: 844 } : { width: 1280, height: 800 }, hasTouch: touch, isMobile: touch });
+    await start(p);
+    await openComment(p, '#dup1');
+    const input = p.locator('#fixwords-note-input'), close = p.locator('#fixwords-note-close');
+    assert.equal(await p.locator('#fixwords-bar').isVisible(), false);
+    assert.equal(await p.locator('#fixwords-handle').isVisible(), false);
+    assert.equal(await p.locator('#fixwords-tools').isVisible(), false);
+    assert.equal(await close.textContent(), lang === 'ja' ? 'コメントなしで閉じる' : 'Close without a comment');
+    await input.fill('Keep this comment');
+    assert.equal(await close.textContent(), lang === 'ja' ? 'コメントを残して閉じる' : 'Save comment and close');
+    if (touch) await close.tap();
+    else {
+      await p.keyboard.press('Tab');
+      assert.equal(await close.evaluate(n => n === document.activeElement), true);
+      assert.equal(await input.inputValue(), 'Keep this comment');
+      assert.equal(await p.locator('#fixwords-bar').isVisible(), false);
+      await p.keyboard.press('Shift+Tab');
+      assert.equal(await input.evaluate(n => n === document.activeElement), true);
+      await input.dispatchEvent('keydown', { key: 'Enter', ctrlKey: true, keyCode: 229 });
+      assert.equal(await input.count(), 1);
+      await p.keyboard.press('Tab');
+      await p.keyboard.press('Enter');
+    }
+    assert.equal(await input.count(), 0);
+    assert.equal(await p.locator('#fixwords-bar').isVisible(), true);
+    assert.equal(await p.locator('#fixwords-tools').isVisible(), false);
+    assert.equal(await p.locator('#dup1').getAttribute('contenteditable'), 'plaintext-only');
+    assert.equal((await stored(p)).closed, false);
+    // Clicking text that already has restored focus must deliberately reopen the tools.
+    if (touch) await p.locator('#dup1').tap(); else await p.locator('#dup1').click();
+    assert.equal(await p.locator('#fixwords-tools').isVisible(), true);
+    await p.locator('#fixwords-tools button').first().click();
+    assert.equal(await input.inputValue(), 'Keep this comment');
+    await input.fill('Cancel this draft');
+    if (!touch) await p.keyboard.press('Tab');
+    await p.keyboard.press('Escape');
+    assert.equal(await p.locator('#fixwords-tools').isVisible(), false);
+    await p.reload();
+    await pins(p).first().click(); // Saved notes also open outside editing.
+    assert.equal(await input.inputValue(), 'Keep this comment');
+    assert.equal(await p.locator('#fixwords-bar').isVisible(), false);
+    await input.fill('Updated outside editing'); await close.click();
+    assert.equal(await p.evaluate(() => document.activeElement.className), 'fixwords-note-pin');
+    await pins(p).first().click(); await input.fill('  ');
+    assert.equal(await close.textContent(), lang === 'ja' ? 'コメントを削除して閉じる' : 'Delete comment and close');
+    await close.click();
+    assert.equal(await pins(p).count(), 0);
+    assert.equal(await p.evaluate(() => document.activeElement.id), 'fixwords-title');
+    await p.reload();
+    assert.equal(await pins(p).count(), 0);
+    await done(p);
+  });
+}
+test('comment close: a pending copy result never exposes its send sheet during a comment', async () => {
+  const p = await open('en', {}, () => {
+    Object.defineProperty(navigator, 'clipboard', { value: { writeText: () => new Promise(resolve => { window.finishCopy = resolve; }) } });
+  });
+  await start(p); await edit(p);
+  await p.locator('#fixwords-send').click();
+  await openComment(p, '#dup1');
+  await p.evaluate(() => window.finishCopy());
+  assert.equal(await p.locator('#fixwords-note-input').isVisible(), true);
+  assert.equal(await p.locator('#fixwords-bar').isVisible(), false);
+  assert.equal(await p.locator('#fixwords-panel').isVisible(), false);
+  await p.locator('#fixwords-note-input').fill('After copy');
+  await p.locator('#fixwords-note-close').click();
+  assert.equal(await p.locator('#fixwords-bar').isVisible(), true);
+  await done(p);
+});
+test('comment close: tucked bar stays tucked on save/cancel and the global cross still closes Fixwords', async () => {
+  const p = await open('en', { viewport: { width: 390, height: 844 }, hasTouch: true });
+  await start(p); await p.locator('#fixwords-hide').tap();
+  for (const key of ['Escape', 'Control+Enter', 'button']) {
+    await openComment(p, '#dup1');
+    await p.locator('#fixwords-note-input').fill('Tucked comment');
+    if (key === 'button') await p.locator('#fixwords-note-close').tap(); else await p.keyboard.press(key);
+    assert.equal(await p.locator('#fixwords-bar').isVisible(), false);
+    assert.equal(await p.locator('#fixwords-handle').isVisible(), true);
+    assert.equal((await stored(p)).closed, false);
+  }
+  await p.locator('#fixwords-handle').tap();
+  assert.equal(await p.locator('#fixwords-bar').isVisible(), true);
+  await p.locator('#fixwords-close').tap();
+  assert.equal((await stored(p)).closed, true);
+  assert.equal(await p.locator('#dup1').getAttribute('contenteditable'), null);
+  await p.reload();
+  assert.equal(await p.locator('#fixwords-bar').isVisible(), false);
+  await p.locator('#fixwords-handle').tap();
+  await pins(p).first().tap();
+  assert.equal(await p.locator('#fixwords-note-input').inputValue(), 'Tucked comment');
+  await p.locator('#fixwords-note-close').tap();
+  await done(p);
+});
+test('comment close: page and SVG editors fit phone and reduced visual viewport, without the send bar', async () => {
+  const p = await open('ja', { viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true });
+  await start(p);
+  const fits = async () => {
+    assert.equal(await p.locator('#fixwords-bar').isVisible(), false);
+    const v = await p.evaluate(() => ({ top: visualViewport.offsetTop, left: visualViewport.offsetLeft, width: visualViewport.width, height: visualViewport.height }));
+    for (const id of ['#fixwords-note-input', '#fixwords-note-close']) {
+      const b = await p.locator(id).boundingBox();
+      assert.ok(b.x >= v.left && b.x + b.width <= v.left + v.width + 1, id + ' horizontal bounds');
+      assert.ok(b.y >= v.top && b.y + b.height <= v.top + v.height + 1, id + ' vertical bounds');
+    }
+    assert.equal(await p.evaluate(() => document.documentElement.scrollWidth <= 390), true);
+  };
+  for (const target of ['page', '#label']) {
+    if (target === 'page') await p.locator('#fixwords-pagenote').tap();
+    else { await p.locator(target).tap(); await p.locator('#fixwords-tools button').first().tap(); }
+    await p.locator('#fixwords-note-input').fill('Keep ' + target);
+    await fits();
+    // Simulate the platform's visual viewport shrinking/panning for a software keyboard.
+    await p.evaluate(() => {
+      Object.defineProperty(visualViewport, 'height', { configurable: true, value: 280 });
+      Object.defineProperty(visualViewport, 'offsetTop', { configurable: true, value: 80 });
+      visualViewport.dispatchEvent(new Event('resize'));
+      visualViewport.dispatchEvent(new Event('scroll'));
+    });
+    await fits();
+    await p.locator('#fixwords-note-close').tap();
+    assert.equal(await p.locator('#fixwords-tools').isVisible(), false);
+    await p.evaluate(() => { delete visualViewport.height; delete visualViewport.offsetTop; visualViewport.dispatchEvent(new Event('resize')); });
+  }
+  await p.reload();
+  assert.equal((await stored(p)).notes.find(n => !n.o).c, 'Keep page');
+  await p.locator('#fixwords-pagenote').tap();
+  assert.equal(await p.locator('#fixwords-note-input').inputValue(), 'Keep page');
+  await p.locator('#fixwords-note-close').tap();
+  await pins(p).first().tap();
+  assert.equal(await p.locator('#fixwords-note-input').inputValue(), 'Keep #label');
+  await p.keyboard.press('Escape');
+  await done(p);
+});
+test('comment close: verdict reasons preserve prior open/closed state and verdict on save/cancel', async () => {
+  for (const closed of [false, true]) {
+    const p = await openMarks({ lang: 'ja', marks: ['OK', '?'] }, { viewport: { width: 390, height: 844 }, hasTouch: true });
+    if (closed) await p.locator('#fixwords-close').tap();
+    await verdicts(p, 'm1').nth(1).tap();
+    assert.equal(await p.locator('#fixwords-bar').isVisible(), false);
+    await p.locator('#fixwords-note-input').fill('Reason');
+    await p.locator('#fixwords-note-close').tap();
+    assert.equal(await verdicts(p, 'm1').nth(1).evaluate(n => n === document.activeElement), true);
+    assert.equal((await stored(p)).closed, closed);
+    assert.equal(await p.locator('#fixwords-bar').isVisible(), !closed);
+    await verdicts(p, 'm2').nth(1).tap();
+    await p.keyboard.press('Escape');
+    assert.equal(await checked(p, 'm2'), 'false,true');
+    assert.equal(await p.locator('#fixwords-bar').isVisible(), !closed);
+    await p.reload();
+    assert.equal((await stored(p)).notes[0].c, 'Reason');
+    await done(p);
+  }
+});
+for (const touch of [false, true]) {
+  test('toolbar dismissal: actions, static outside pointer, scroll away, deliberate reopen (touch=' + touch + ')', async () => {
+    const p = await open('en', { viewport: { width: 390, height: 844 }, hasTouch: touch });
+    await start(p);
+    await p.evaluate(() => {
+      const el = document.createElement('div'); el.id = 'static-outside'; el.textContent = 'Static content';
+      el.addEventListener('pointerdown', e => e.preventDefault()); // Outside pointer can leave focus on the text.
+      el.style.cssText = 'position:fixed;left:10px;top:8px'; document.body.append(el);
+      document.body.style.minHeight = '2500px';
+    });
+    const activate = async selector => touch ? p.locator(selector).tap() : p.locator(selector).click();
+    const tools = p.locator('#fixwords-tools');
+    await activate('#dup1');
+    await activate('#fixwords-tools button:first-child');
+    assert.equal(await tools.isVisible(), false);
+    await p.keyboard.press('Escape');
+    assert.equal(await tools.isVisible(), false);
+    await activate('#dup1');
+    assert.equal(await tools.isVisible(), true);
+    await activate('#static-outside');
+    assert.equal(await tools.isVisible(), false);
+    assert.equal(await p.evaluate(() => document.activeElement.id), 'dup1');
+    await activate('#dup1');
+    await p.evaluate(() => window.scrollTo(0, 1200));
+    await p.waitForFunction(() => document.querySelector('#fixwords-tools').hidden);
+    await p.locator('#dup1').scrollIntoViewIfNeeded();
+    assert.equal(await tools.isVisible(), false);
+    await activate('#dup1');
+    await activate('#fixwords-delete');
+    assert.equal(await tools.isVisible(), false);
+    assert.equal(await p.locator('#dup1').getAttribute('data-fixwords-deleted'), '');
+    await done(p);
+  });
+}
 test('comments: toolbar, open/save/cancel/delete/blur and Enter behaviour on HTML text', async () => {
   const p = await open('en');
   await start(p);
@@ -458,7 +647,8 @@ test('comments: toolbar, open/save/cancel/delete/blur and Enter behaviour on HTM
   assert.equal((await p.evaluate(() => JSON.parse(localStorage.getItem('fixwords:' + location.pathname)))).notes[0].c, 'Same on holidays?\nAnd Sundays?');
   // Blur saves, whitespace deletes.
   await openComment(p, '#dup2'); await input.fill('  second  ');
-  await p.locator('#fixwords-hide').focus();
+  await input.blur();
+  await input.waitFor({ state: 'detached' });
   assert.equal(await input.count(), 0);
   assert.equal(await p.locator('#dup2').getAttribute('data-fixwords-noted'), '');
   await note(p, '#dup1', '   ');
@@ -501,7 +691,7 @@ test('comments: SVG labels, page note, report, reset and counts in Japanese', as
   assert.equal(await p.evaluate(() => JSON.parse(localStorage.getItem('fixwords:' + location.pathname)).notes), undefined);
   await done(p);
 });
-test('comments: the field never hides under the bar on a phone, and keyboard users can comment on text', async () => {
+test('comments: the field stays in the phone viewport with the bar hidden, and keyboard users can comment on text', async () => {
   const p = await open('en', { viewport: { width: 390, height: 640 }, hasTouch: true });
   await p.route('**/tall.html', route => route.fulfill({contentType:'text/html; charset=utf-8', body:
     '<html lang="en"><head><meta name="viewport" content="width=device-width,initial-scale=1"></head><body style="margin:0">' +
@@ -511,9 +701,9 @@ test('comments: the field never hides under the bar on a phone, and keyboard use
   await p.goto(env.base + '/tall.html');
   await start(p);
   const clear = async () => {
-    const box = await p.locator('#fixwords-note-input').boundingBox();
-    const bar = await p.locator('#fixwords-bar').boundingBox();
-    assert.ok(box.y + box.height <= bar.y, 'field bottom ' + (box.y + box.height) + ' is under the bar top ' + bar.y);
+    const box = await p.locator('#fixwords-note-editor').boundingBox();
+    assert.equal(await p.locator('#fixwords-bar').isVisible(), false);
+    assert.ok(box.y + box.height <= 640);
     assert.ok(box.y >= 0);
   };
   await p.locator('#fixwords-pagenote').click();
@@ -522,7 +712,7 @@ test('comments: the field never hides under the bar on a phone, and keyboard use
   await openComment(p, '#near');
   await clear();
   await p.keyboard.press('Escape');
-  await p.locator('#near').focus(); await p.keyboard.press('Tab');
+  await p.locator('#near').click(); await p.keyboard.press('Tab');
   assert.equal(await p.evaluate(() => document.activeElement.parentNode.id), 'fixwords-tools');
   await p.keyboard.press('Shift+Tab');
   assert.equal(await p.evaluate(() => document.activeElement.id), 'near');
@@ -667,6 +857,8 @@ test('toolbar: label follows the note, SVG label shows it beside the input, ends
   await p.keyboard.press('Tab'); await p.keyboard.press('Enter');
   await p.locator('#fixwords-note-input').fill('Why?'); await p.keyboard.press('Control+Enter');
   assert.equal(await p.evaluate(() => document.activeElement.id), 'dup1');
+  assert.equal(await tools.isVisible(), false);
+  await p.locator('#dup1').click();
   assert.equal(await tools.locator('button').first().textContent(), '💬 Edit comment');
   // The label field gets the toolbar with the comment button only, above the input.
   await p.locator('#label').click();
@@ -1347,7 +1539,7 @@ test('toolbar: click and tap on non-focusable text hide it; toolbar and note ret
       const text = document.createElement('div'); text.id = 'static-text'; text.textContent = 'Static text';
       text.style.cssText = 'position:fixed;top:250px;left:10px'; document.body.append(text);
     });
-    await p.locator('#dup1').focus();
+    await p.locator('#dup1').click();
     if (touch) await p.locator('#static-text').tap(); else await p.locator('#static-text').click();
     assert.equal(await p.evaluate(() => document.activeElement === document.body), true);
     await p.waitForFunction(() => document.querySelector('#fixwords-tools').hidden);
