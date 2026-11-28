@@ -65,7 +65,8 @@
     "notePin": "コメントを開く：{text}",
     "noteLabel": "コメントを書く",
     "noteClose": "コメントを残して閉じる",
-    "noteDelete": "コメントを削除して閉じる",
+    "noteKeepOriginal": "元のコメントを残して閉じる",
+    "noteDelete": "コメントを削除",
     "noteEmpty": "コメントなしで閉じる",
     "pendingNotes": "直し {n} か所・コメント {m} 件 ・ まだ送っていません",
     "sharedStatusNotes": "直し {n} か所・コメント {m} 件 ・ 共有済みです",
@@ -165,7 +166,8 @@
     "notePin": "Open comment: {text}",
     "noteLabel": "Write a comment",
     "noteClose": "Save comment and close",
-    "noteDelete": "Delete comment and close",
+    "noteKeepOriginal": "Keep original comment and close",
+    "noteDelete": "Delete comment",
     "noteEmpty": "Close without a comment",
     "pendingNotes": "Changes: {n}, comments: {m} · Not sent yet",
     "sharedStatusNotes": "Changes: {n}, comments: {m} · Shared",
@@ -571,8 +573,8 @@
     "#fixwords-svg-input{position:absolute;right:auto;bottom:auto;z-index:2147482999;font-size:16px;min-height:44px;padding:8px;border:2px solid #e0a200;border-radius:8px;margin:0}" +
     "#fixwords-note-editor{position:absolute;right:auto;bottom:auto;z-index:2147482999;display:flex;flex-direction:column;gap:8px;padding:8px;border:2px solid #2563eb;border-radius:8px}" +
     "#fixwords-note-input{box-sizing:border-box;display:block;width:100%;min-height:44px;margin:0;padding:8px;border:1px solid var(--edge);border-radius:4px;background:var(--surface);color:var(--ink);font:400 16px/1.5 'Hiragino Sans','Yu Gothic','Noto Sans CJK JP',sans-serif;resize:none;overflow:auto}" +
-    "#fixwords-note-close{box-sizing:border-box;flex:none;min-height:44px;margin:0;padding:8px 12px;border:1px solid var(--edge);border-radius:8px;background:var(--surface);color:var(--ink);font:inherit;cursor:pointer;touch-action:manipulation;user-select:none;-webkit-user-select:none;-webkit-tap-highlight-color:transparent;overflow-wrap:anywhere}#fixwords-note-close:active{background:var(--edge)}#fixwords-note-close:focus-visible,#fixwords-note-input:focus-visible{outline:3px solid var(--accent);outline-offset:1px}" +
-    "@media(hover:hover) and (pointer:fine){#fixwords-note-close:hover{box-shadow:inset 0 0 0 2px var(--accent)}}" +
+    "#fixwords-note-editor button{box-sizing:border-box;flex:none;min-height:44px;margin:0;padding:8px 12px;border:1px solid var(--edge);border-radius:8px;background:var(--surface);color:var(--ink);font:inherit;cursor:pointer;touch-action:manipulation;user-select:none;-webkit-user-select:none;-webkit-tap-highlight-color:transparent;overflow-wrap:anywhere}#fixwords-note-editor button:active{background:var(--edge)}#fixwords-note-editor button:focus-visible,#fixwords-note-input:focus-visible{outline:3px solid var(--accent);outline-offset:1px}#fixwords-note-editor #fixwords-note-delete{color:var(--danger)}" +
+    "@media(hover:hover) and (pointer:fine){#fixwords-note-editor button:hover{box-shadow:inset 0 0 0 2px var(--accent)}}" +
     "[data-fixwords-noted]{text-decoration:underline dotted #2563eb 2px;text-underline-offset:4px}.fixwords-box.noted{stroke:#2563eb;stroke-dasharray:1 3;stroke-linecap:round}#fixwords-bar #fixwords-pagenote[data-noted]{box-shadow:inset 0 -3px 0 #2563eb}" +
     "#fixwords-tools{--surface:#fff;--ink:#191d22;--edge:rgba(25,29,34,.24);--accent:#0b6e66;position:absolute;z-index:2147482999;box-sizing:border-box;display:flex;gap:4px;padding:4px;border-radius:12px;background:var(--surface);color:var(--ink);border:1px solid var(--edge);box-shadow:0 2px 12px rgba(0,0,0,.28);font:500 15px/1.5 'Hiragino Sans','Yu Gothic','Noto Sans CJK JP',sans-serif}#fixwords-tools[hidden]{display:none!important}" +
     "#fixwords-tools button{box-sizing:border-box;min-width:44px;min-height:44px;margin:0;font:inherit;border:0;border-radius:8px;background:transparent;color:inherit;padding:6px 12px;cursor:pointer;touch-action:manipulation;user-select:none;-webkit-user-select:none;-webkit-tap-highlight-color:transparent}#fixwords-tools button:focus-visible{outline:3px solid var(--accent);outline-offset:1px}" +
@@ -864,7 +866,7 @@
     noteEditor.style.left = noteEditor.style.top = "0px";
     noteInput.style.height = "90px";
     var zero = noteEditor.getBoundingClientRect();
-    // Keep the close button visible above the software keyboard; only the textarea needs to scroll.
+    // Keep both comment actions visible above the software keyboard; only the textarea needs to scroll.
     noteInput.style.height = Math.max(44, Math.min(90, v.height - 16 - (zero.height - noteInput.offsetHeight))) + "px";
     zero = noteEditor.getBoundingClientRect();
     var left = Math.max(v.left + 8, Math.min(r.left + (r.width - width) / 2, v.right - width - 8));
@@ -876,13 +878,14 @@
   }
   function labelNoteClose() {
     var savedNote = noteTarget.page ? pageNote : noteTarget.item.note;
-    noteClose.textContent = t(cleanNote(noteInput.value) ? "noteClose" : savedNote ? "noteDelete" : "noteEmpty");
+    noteClose.textContent = t(cleanNote(noteInput.value) ? "noteClose" : savedNote ? "noteKeepOriginal" : "noteEmpty");
     placeNote();
   }
-  function finishNote(cancel, focus) {
+  function finishNote(cancel, focus, remove) {
     if (!noteInput) return;
     var editor = noteEditor, target = noteTarget;
-    var value = cleanNote(noteInput.value);
+    // Emptying a draft is never deletion; only the separate delete action clears a saved comment.
+    var value = remove ? "" : cleanNote(noteInput.value) || (target.page ? pageNote : target.item.note);
     noteInput = null; noteTarget = null; noteEditor = null; noteClose = null;
     editor.remove(); hideTools();
     if (!cancel) { if (target.page) pageNote = value; else target.item.note = value; }
@@ -901,6 +904,11 @@
     noteTarget = target; noteEditor = element("div", "note-editor", document.body);
     noteInput = element("textarea", "note-input", noteEditor);
     noteClose = button("", noteEditor, "note-close");
+    if (target.page ? pageNote : target.item.note) {
+      var noteDelete = button(t("noteDelete"), noteEditor, "note-delete");
+      noteDelete.addEventListener("pointerdown", function (e) { e.preventDefault(); });
+      noteDelete.addEventListener("click", function () { finishNote(false, true, true); });
+    }
     noteInput.rows = 3; noteInput.setAttribute("aria-label", t("noteLabel"));
     if (target.choice) noteInput.placeholder = t("markNotePlaceholder", { choice: target.choice });
     noteInput.value = target.page ? pageNote : target.item.note;
@@ -1025,8 +1033,10 @@
     e.preventDefault(); commentTool.focus();
   });
   var toolFrame = 0;
-  window.addEventListener("scroll", function () {
+  window.addEventListener("scroll", function (e) {
     placeNote();
+    // Body-level tools must not linger when a scrolling ancestor clips their page anchor (including SVG).
+    if (toolItem && e.target !== document && e.target.contains && e.target.contains(toolItem.node)) return hideTools();
     if (!toolItem || toolFrame) return;
     toolFrame = window.requestAnimationFrame(function () { toolFrame = 0; placeTools(); });
   }, { passive: true, capture: true });
