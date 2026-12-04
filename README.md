@@ -67,7 +67,7 @@ Working with a coding agent? Ask it:
 5. Press **Send your changes**. On a touch device (phone, tablet) the share sheet opens; on a computer the list
    is copied to the clipboard. Paste it into a chat or an email to the author.
 
-<p><img src="docs/images/comment-en.png" width="440" alt="Comment mode on the room booking mockup: one comment is saved on the lead sentence, shown with a dotted underline, and a comment box with a question is open on the cancellation note."></p>
+<p><img src="docs/images/comment-en.png" width="440" alt="Comments on the room booking mockup: the lead sentence has a saved comment, shown with a dotted underline and a 💬 button, and the cancellation note has its toolbar and a comment box open with a question typed in."></p>
 
 The list looks like this. Comments come after the edits:
 

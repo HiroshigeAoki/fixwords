@@ -100,6 +100,7 @@ async function assertEdits(page, s) {
 
 async function comment(page, selector, value, save) {
   await page.locator(selector).click();
+  await page.locator('#fixwords-tools button:not(#fixwords-delete)').first().click();
   const box = page.locator('#fixwords-note-input');
   await box.waitFor();
   await box.fill(value);
@@ -120,8 +121,6 @@ async function commentShot(browser, lang) {
   const s = TEXT[lang];
   const { context, page } = await open(browser, `booking.${lang}.html`);
   await page.locator('#fixwords-title').click();
-  await page.locator('#fixwords-comment').click();
-  assert(await page.locator('#fixwords-comment[aria-pressed=true]').count() === 1, 'comment mode is on');
   await comment(page, `p:text-is("${s.intro}")`, s.question, true);
   assert(await page.locator(`p:text-is("${s.intro}")[data-fixwords-noted]`).count() === 1, 'saved comment has the dotted underline attribute');
   // Leave room under the last paragraph so the comment box opens below it instead of over the figure.
@@ -140,7 +139,6 @@ async function copiedText(browser, lang) {
   const { context, page } = await open(browser, `booking.${lang}.html`, { clipboard: true });
   await makeEdits(page, s);
   await assertEdits(page, s);
-  await page.locator('#fixwords-comment').click();
   await comment(page, `p:text-is("${s.other}")`, s.otherNote, true);
   await page.locator('#fixwords-send').click();
   await page.locator('#fixwords-note[data-mode=copied]').waitFor();
