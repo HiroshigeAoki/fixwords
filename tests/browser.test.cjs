@@ -99,6 +99,38 @@ test('hide on a phone keeps the room under the text, so the page does not jump',
   assert.ok(await q.evaluate(() => document.getElementById('fixwords-spacer').offsetHeight) > 100);
   await done(q);
 });
+test('text beside a link is editable on its own and the link stays a link', async () => {
+  const p = await open('en', {permissions:['clipboard-read','clipboard-write']});
+  await p.route('**/mixed.html', route => route.fulfill({contentType:'text/html; charset=utf-8', body:
+    '<html lang="en"><head><title>Mixed</title></head><body><ul><li id="mixed">Use the same form (<a id="ref" href="#form">FORM-1</a>) as before.</li></ul>' +
+    '<p id="strong">Keep <strong>this</strong> line</p><p id="alone">) as before.</p><label id="lab">Name <input></label>' +
+    '<script src="/fixwords.js"></script></body></html>'}));
+  await p.goto(env.base + '/mixed.html');
+  // An edit saved before parts existed still finds its element: parts are counted apart.
+  await p.evaluate(() => localStorage.setItem('fixwords:/mixed.html', JSON.stringify({ v: 1, closed: false,
+    edits: [{ o: ') as before.', i: 1, n: 1, t: ') as ever.' }] })));
+  await p.reload();
+  assert.equal(await p.locator('#alone').textContent(), ') as ever.');
+  assert.equal(await p.locator('#mixed').textContent(), 'Use the same form (FORM-1) as before.');
+  assert.equal(await p.locator('#lab fixwords-text').count(), 0);
+  await start(p);
+  const runs = p.locator('#mixed [data-fixwords-editable]');
+  assert.deepEqual(await runs.allTextContents(), ['Use the same form (', 'FORM-1', ') as before.']);
+  assert.equal(await p.locator('#strong [data-fixwords-editable]').count(), 3);
+  await edit(p, '#mixed > fixwords-text >> nth=0', 'Use the 2020 form (');
+  await edit(p, '#mixed > fixwords-text >> nth=1', ').');
+  assert.equal(await p.locator('#mixed').textContent(), 'Use the 2020 form (FORM-1).');
+  assert.equal(await p.locator('#ref').getAttribute('href'), '#form');
+  await p.locator('#fixwords-send').click();
+  const report = await p.evaluate(() => navigator.clipboard.readText());
+  assert.match(report, /Use the same form \(/); assert.match(report, /Use the 2020 form \(/);
+  const stored = await p.evaluate(() => JSON.parse(localStorage.getItem('fixwords:/mixed.html')).edits);
+  assert.deepEqual(stored.filter(e => e.w).map(e => e.t), ['Use the 2020 form (', ').']);
+  await p.reload();
+  assert.equal(await p.locator('#mixed').textContent(), 'Use the 2020 form (FORM-1).');
+  assert.equal(await p.locator('#alone').textContent(), ') as ever.');
+  await done(p);
+});
 test('language selection: page, configuration and navigator', async () => {
   for (const [html, configured, locale, expected] of [
     ['ja', null, 'en-US', '文言を直す'], ['en',null,'ja-JP','Fix wording'],
@@ -284,7 +316,7 @@ test('SVG: blur commits, keyCode 229 does not, separate counters, box styling an
   await input.dispatchEvent('keydown', { key: 'Enter', keyCode: 229 });
   assert.equal(await input.count(), 1);
   // Blur commits.
-  await p.locator('#fixwords-title').focus();
+  await p.locator('#fixwords-hide').focus();
   assert.equal(await input.count(), 0);
   assert.equal(await p.locator('#span1').textContent(), 'Done');
   // HTML and SVG duplicates are counted separately: html "Ready" is 1 of 1 (no note) while the two svg ones are 1 of 2.
@@ -385,22 +417,21 @@ test('comments: only-notes report, genre line, and unchanged output without note
   await done(r);
 });
 
-const commentToggle = p => p.locator('#fixwords-comment');
-async function note(p, selector, value, key = 'Control+Enter') {
+async function openComment(p, selector) {
   await p.locator(selector).click();
+  await p.locator('#fixwords-tools button').first().click();
+}
+async function note(p, selector, value, key = 'Control+Enter') {
+  await openComment(p, selector);
   await p.locator('#fixwords-note-input').fill(value);
   if (key) await p.keyboard.press(key);
 }
-test('comments: mode toggle, open/save/cancel/delete/blur and Enter behaviour on HTML text', async () => {
+test('comments: toolbar, open/save/cancel/delete/blur and Enter behaviour on HTML text', async () => {
   const p = await open('en');
-  assert.equal(await commentToggle(p).isVisible(), false);
   await start(p);
-  assert.equal(await commentToggle(p).getAttribute('aria-pressed'), 'false');
-  await commentToggle(p).click();
-  assert.equal(await commentToggle(p).getAttribute('aria-pressed'), 'true');
-  assert.equal(await p.locator('#dup1').getAttribute('contenteditable'), null);
+  assert.equal(await p.locator('#dup1').getAttribute('contenteditable'), 'plaintext-only');
   assert.equal(await p.locator('#fixwords-pagenote').isVisible(), true);
-  await p.locator('#dup1').click();
+  await openComment(p, '#dup1');
   const input = p.locator('#fixwords-note-input');
   assert.equal(await input.getAttribute('aria-label'), 'Write a comment');
   assert.equal(await input.inputValue(), '');
@@ -411,11 +442,11 @@ test('comments: mode toggle, open/save/cancel/delete/blur and Enter behaviour on
   assert.equal(await p.locator('#fixwords-status').textContent(), 'Changes: 0, comments: 1 · Not sent yet');
   assert.equal(await p.locator('#fixwords-send').getAttribute('aria-disabled'), 'false');
   // Prefilled; Escape cancels.
-  await p.locator('#dup1').click();
+  await openComment(p, '#dup1');
   assert.equal(await input.inputValue(), 'Same on holidays?');
   await input.fill('Changed my mind'); await p.keyboard.press('Escape');
   assert.equal(await input.count(), 0);
-  await p.locator('#dup1').click();
+  await openComment(p, '#dup1');
   assert.equal(await input.inputValue(), 'Same on holidays?');
   // Plain Enter is a newline; composition Ctrl+Enter does not save.
   await p.keyboard.press('Control+End'); await p.keyboard.press('Enter'); await p.keyboard.type('And Sundays?');
@@ -426,18 +457,16 @@ test('comments: mode toggle, open/save/cancel/delete/blur and Enter behaviour on
   assert.equal(await input.count(), 0);
   assert.equal((await p.evaluate(() => JSON.parse(localStorage.getItem('fixwords:' + location.pathname)))).notes[0].c, 'Same on holidays?\nAnd Sundays?');
   // Blur saves, whitespace deletes.
-  await p.locator('#dup2').click(); await input.fill('  second  ');
-  await p.locator('#fixwords-title').focus();
+  await openComment(p, '#dup2'); await input.fill('  second  ');
+  await p.locator('#fixwords-hide').focus();
   assert.equal(await input.count(), 0);
   assert.equal(await p.locator('#dup2').getAttribute('data-fixwords-noted'), '');
   await note(p, '#dup1', '   ');
   assert.equal(await p.locator('#dup1').getAttribute('data-fixwords-noted'), null);
   assert.equal(await p.locator('#fixwords-status').textContent(), 'Changes: 0, comments: 1 · Not sent yet');
   // Back to edit mode restores contenteditable; the marker stays after editing ends.
-  await commentToggle(p).click();
   assert.equal(await p.locator('#dup1').getAttribute('contenteditable'), 'plaintext-only');
   assert.equal(await p.locator('#dup2').getAttribute('data-fixwords-noted'), '');
-  await commentToggle(p).click(); await commentToggle(p).click();
   await p.getByRole('button', { name: 'Finish editing', exact: true }).click();
   assert.equal(await p.locator('#dup2').getAttribute('data-fixwords-noted'), '');
   assert.equal(await p.locator('#dup2').evaluate(n => getComputedStyle(n).textDecorationStyle), 'dotted');
@@ -446,21 +475,18 @@ test('comments: mode toggle, open/save/cancel/delete/blur and Enter behaviour on
 test('comments: SVG labels, page note, report, reset and counts in Japanese', async () => {
   const p = await open('ja', { permissions: ['clipboard-read', 'clipboard-write'] });
   await start(p);
-  await commentToggle(p).click();
-  assert.equal(await commentToggle(p).textContent(), '💬 コメント');
   assert.equal(await p.locator('#fixwords-pagenote').textContent(), 'ページ全体へのコメント');
-  await p.locator('#label').click();
+  await openComment(p, '#label');
   assert.equal(await p.locator('#fixwords-svg-input').count(), 0);
   await p.locator('#fixwords-note-input').fill('袋なのはなぜ？'); await p.keyboard.press('Control+Enter');
   assert.equal(await p.evaluate(() => document.activeElement.id), 'label');
-  await p.locator('#span2').focus(); await p.keyboard.press('Enter');
+  await openComment(p, '#span2');
   await p.locator('#fixwords-note-input').fill('二つ目'); await p.keyboard.press('Control+Enter');
   assert.equal(await p.locator('svg rect.fixwords-box.noted').count(), 2);
   await p.locator('#fixwords-pagenote').click();
   assert.equal(await p.locator('#fixwords-note-input').inputValue(), '');
   await p.locator('#fixwords-note-input').fill('全体に短く'); await p.keyboard.press('Control+Enter');
   assert.equal(await p.locator('#fixwords-status').textContent(), '直し 0 か所・コメント 3 件 ・ まだ送っていません');
-  await commentToggle(p).click();
   await p.getByRole('button', { name: '直すのを終える', exact: true }).click();
   assert.equal(await p.locator('svg rect.fixwords-box.noted').count(), 2);
   assert.equal(await p.locator('#fixwords-bar').getAttribute('data-idle'), null);
@@ -484,7 +510,6 @@ test('comments: the field never hides under the bar on a phone, and keyboard use
     '<script src="/fixwords.js"></script></body></html>'}));
   await p.goto(env.base + '/tall.html');
   await start(p);
-  await commentToggle(p).click();
   const clear = async () => {
     const box = await p.locator('#fixwords-note-input').boundingBox();
     const bar = await p.locator('#fixwords-bar').boundingBox();
@@ -494,19 +519,19 @@ test('comments: the field never hides under the bar on a phone, and keyboard use
   await p.locator('#fixwords-pagenote').click();
   await clear();
   await p.keyboard.press('Escape');
-  await p.locator('#near').click();
+  await openComment(p, '#near');
   await clear();
   await p.keyboard.press('Escape');
-  // Keyboard: the text is focusable in comment mode, Enter opens the field; leaving comment mode removes the tab stop.
-  assert.equal(await p.locator('#near').getAttribute('tabindex'), '0');
-  assert.equal(await p.locator('#near').getAttribute('role'), 'button');
-  assert.equal(await p.locator('#own').getAttribute('tabindex'), '-1');
-  await p.locator('#near').focus(); await p.keyboard.press('Enter');
+  await p.locator('#near').focus(); await p.keyboard.press('Tab');
+  assert.equal(await p.evaluate(() => document.activeElement.parentNode.id), 'fixwords-tools');
+  await p.keyboard.press('Shift+Tab');
+  assert.equal(await p.evaluate(() => document.activeElement.id), 'near');
+  await p.keyboard.press('Tab'); await p.keyboard.press('Escape');
+  assert.equal(await p.evaluate(() => document.activeElement.id), 'near');
+  await p.keyboard.press('Tab'); await p.keyboard.press('Enter');
   assert.equal(await p.locator('#fixwords-note-input').count(), 1);
   await p.keyboard.press('Escape');
-  await commentToggle(p).click();
-  assert.equal(await p.locator('#near').getAttribute('tabindex'), null);
-  assert.equal(await p.locator('#near').getAttribute('role'), null);
+  assert.equal(await p.evaluate(() => document.activeElement.id), 'near');
   assert.equal(await p.locator('#own').getAttribute('tabindex'), '-1');
   assert.equal(await p.locator('#own').getAttribute('role'), 'note');
   await done(p);
@@ -514,14 +539,12 @@ test('comments: the field never hides under the bar on a phone, and keyboard use
 test('comments: phone width, textarea stays in view, noted text survives an edit of the same element', async () => {
   const p = await open('en', { hasTouch: true, isMobile: true, viewport: { width: 390, height: 844 } });
   await start(p);
-  await commentToggle(p).click();
-  await p.locator('#dup1').click();
+  await openComment(p, '#dup1');
   const box = await p.locator('#fixwords-note-input').boundingBox();
   assert.ok(box.x >= 0 && box.x + box.width <= 390);
   assert.ok(box.height >= 44);
   assert.equal(await p.evaluate(() => document.documentElement.scrollWidth <= 390), true);
   await p.keyboard.type('Hi'); await p.keyboard.press('Control+Enter');
-  await commentToggle(p).click();
   await edit(p, '#dup1', 'Fresh bread');
   const stored = await p.evaluate(() => JSON.parse(localStorage.getItem('fixwords:' + location.pathname)));
   assert.deepEqual([stored.edits.length, stored.notes[0].o, stored.notes[0].c], [1, 'Baked daily', 'Hi']);
@@ -530,7 +553,135 @@ test('comments: phone width, textarea stays in view, noted text survives an edit
   assert.equal(await p.locator('#dup1').getAttribute('data-fixwords-noted'), '');
   await done(p);
 });
+const pins = p => p.locator('.fixwords-note-pin');
+for (const lang of ['en', 'ja']) {
+  test('comments: a 💬 pin after the commented text opens its note outside comment mode (' + lang + ')', async () => {
+    const p = await open(lang);
+    await start(p);
+    assert.equal(await pins(p).count(), 0);
+    await note(p, '#dup1', 'Same on holidays?');
+    await note(p, '#label', 'Why a bag?');
+    assert.equal(await pins(p).count(), 2);
+    // Just after the last character of the text, on the same line.
+    const pin = pins(p).first();
+    const range = await p.locator('#dup1').evaluate(n => { const r = document.createRange(); r.selectNodeContents(n); const b = r.getBoundingClientRect(); return { right: b.right, top: b.top, bottom: b.bottom }; });
+    const box = await pin.boundingBox();
+    assert.ok(box.x >= range.right && box.x <= range.right + 12, 'pin x ' + box.x + ' vs text end ' + range.right);
+    assert.ok(box.y < range.bottom && box.y + box.height > range.top);
+    assert.equal(await pin.textContent(), '💬');
+    assert.equal(await pin.getAttribute('aria-label'), lang === 'en' ? 'Open comment: Baked daily' : 'コメントを開く：毎朝焼きます');
+    // SVG label: right of its box.
+    const label = await p.locator('#label').boundingBox();
+    const svgPin = await pins(p).nth(1).boundingBox();
+    assert.ok(svgPin.x >= label.x + label.width);
+    // Out of comment mode and out of editing, the pin still opens the note.
+    await p.getByRole('button', { name: lang === 'en' ? 'Finish editing' : '直すのを終える', exact: true }).click();
+    assert.equal(await p.locator('#dup1').getAttribute('contenteditable'), null);
+    await pin.click();
+    const input = p.locator('#fixwords-note-input');
+    assert.equal(await input.inputValue(), 'Same on holidays?');
+    await input.fill('Also on Sundays?'); await p.keyboard.press('Control+Enter');
+    assert.equal(await p.evaluate(() => document.activeElement.className), 'fixwords-note-pin');
+    assert.equal((await stored(p)).notes.find(n => n.c.startsWith('Also')).c, 'Also on Sundays?');
+    // Emptying the note removes its pin.
+    await pin.click(); await input.fill(' '); await p.keyboard.press('Control+Enter');
+    assert.equal(await pins(p).count(), 1);
+    // Tucked: still shown. Closed and print: gone.
+    await p.locator('#fixwords-hide').click();
+    assert.equal(await pins(p).first().isVisible(), true);
+    await p.emulateMedia({ media: 'print' });
+    assert.equal(await pins(p).first().isVisible(), false);
+    await p.emulateMedia({ media: 'screen' });
+    // A reload brings saved notes back with their pin.
+    await p.reload();
+    assert.equal(await pins(p).count(), 1);
+    await p.locator('#fixwords-close').click();
+    assert.equal(await pins(p).count(), 0);
+    await done(p);
+  });
+}
+test('comments: the pin follows an edit and a resize, and stays inside a phone viewport', async () => {
+  const p = await open('en', { hasTouch: true, isMobile: true, viewport: { width: 390, height: 844 } });
+  await start(p);
+  await note(p, '#dup1', 'Hi');
+  const before = await pins(p).boundingBox();
+  await edit(p, '#dup1', 'Baked daily in the oven by the window next to the door of the shop');
+  const after = await pins(p).boundingBox();
+  assert.ok(after.y > before.y, 'pin moved to the last line');
+  assert.ok(after.x + after.width <= 390);
+  assert.equal(await p.evaluate(() => document.documentElement.scrollWidth <= 390), true);
+  await p.setViewportSize({ width: 800, height: 844 });
+  // The resize event arrives after setViewportSize returns.
+  await p.waitForFunction(() => {
+    const r = document.createRange(); r.selectNodeContents(document.getElementById('dup1'));
+    const rs = r.getClientRects(), pin = document.querySelector('.fixwords-note-pin').getBoundingClientRect();
+    return Math.abs(pin.left - rs[rs.length - 1].right) < 12;
+  }, null, { timeout: 2000 });
+  await done(p);
+});
+for (const lang of ['en', 'ja']) {
+  test('toolbar: focus, layout, header and keyboard (' + lang + ')', async () => {
+    for (const width of [390, 1280]) for (const colorScheme of ['light', 'dark']) {
+      const p = await open(lang, { viewport: { width, height: 844 }, colorScheme });
+      const tools = p.locator('#fixwords-tools');
+      assert.equal(await tools.isVisible(), false);
+      assert.equal(await p.locator('#fixwords-title').textContent(), lang === 'en' ? '✎ Fix wording' : '✎ 文言を直す');
+      await start(p);
+      assert.equal(await p.locator('#fixwords-title').isVisible(), false);
+      assert.equal(await p.locator('#fixwords-header #fixwords-status').textContent(), lang === 'en' ? 'No changes yet' : 'まだ直した箇所はありません');
+      assert.equal(await p.locator('#fixwords-mode, #fixwords-comment').count(), 0);
+      await p.locator('#dup1').focus();
+      assert.equal(await tools.isVisible(), true);
+      assert.equal(await tools.getAttribute('role'), 'toolbar');
+      assert.ok(await tools.getAttribute('aria-label'));
+      const box = await tools.boundingBox(), item = await p.locator('#dup1').boundingBox(), bar = await p.locator('#fixwords-bar').boundingBox();
+      assert.ok(box.x >= 8 && box.x + box.width <= width - 8);
+      assert.ok(box.y >= 8 && box.y + box.height <= item.y);
+      assert.ok(box.y + box.height <= bar.y);
+      await p.keyboard.press('Tab');
+      assert.equal(await p.evaluate(() => document.activeElement.parentNode.id), 'fixwords-tools');
+      await p.keyboard.press('Tab');
+      assert.equal(await p.evaluate(() => document.activeElement.id), 'fixwords-delete');
+      await p.keyboard.press('Tab');
+      assert.equal(await p.evaluate(() => document.activeElement.id), 'dup2');
+      await p.keyboard.press('Tab'); await p.keyboard.press('Enter');
+      await p.locator('#fixwords-note-input').dispatchEvent('keydown', {key:'Escape', isComposing:true, bubbles:true});
+      assert.equal(await p.locator('#fixwords-note-input').count(), 1);
+      await p.keyboard.press('Escape');
+      assert.equal(await p.evaluate(() => document.activeElement.id), 'dup2');
+      await p.locator('#fixwords-hide').focus();
+      assert.equal(await tools.isVisible(), false);
+      await done(p);
+    }
+  });
+}
 
+test('toolbar: label follows the note, SVG label shows it beside the input, ends with editing and with the sheet', async () => {
+  const p = await open('en');
+  const tools = p.locator('#fixwords-tools');
+  await p.locator('#dup1').focus();
+  assert.equal(await tools.isVisible(), false);
+  await start(p);
+  await p.locator('#dup1').focus();
+  assert.equal(await tools.locator('button').first().textContent(), '💬 Comment');
+  await p.keyboard.press('Tab'); await p.keyboard.press('Enter');
+  await p.locator('#fixwords-note-input').fill('Why?'); await p.keyboard.press('Control+Enter');
+  assert.equal(await p.evaluate(() => document.activeElement.id), 'dup1');
+  assert.equal(await tools.locator('button').first().textContent(), '💬 Edit comment');
+  // The label field gets the toolbar with the comment button only, above the input.
+  await p.locator('#label').click();
+  const input = await p.locator('#fixwords-svg-input').boundingBox(), box = await tools.boundingBox();
+  assert.equal(await tools.locator('button:visible').count(), 1);
+  assert.ok(box.y + box.height <= input.y + 1);
+  await p.keyboard.press('Escape');
+  assert.equal(await tools.isVisible(), false);
+  // Editing ends: the toolbar goes.
+  await p.locator('#dup2').focus();
+  assert.equal(await tools.isVisible(), true);
+  await p.getByRole('button', { name: 'Finish editing', exact: true }).click();
+  assert.equal(await tools.isVisible(), false);
+  await done(p);
+});
 
 // Revert one edit from a list.
 const resetBtn = p => p.locator('#fixwords-reset');
@@ -539,9 +690,9 @@ const activeId = p => p.evaluate(() => document.activeElement.id);
 async function openList(p) { await resetBtn(p).click(); await p.locator('#fixwords-list-title').waitFor(); }
 async function stored(p) { return p.evaluate(() => JSON.parse(localStorage.getItem('fixwords:' + location.pathname))); }
 const L = {
-  en: { title: 'Which change do you want to undo?', none: 'No changes yet', all: 'Undo all', restore: 'Restore', row: 'Undo',
+  en: { title: 'Which change do you want to undo?', close: 'Close', none: 'No changes yet', all: 'Undo all', restore: 'Restore', row: 'Undo',
     unsent: 'Changes: 2 · Not sent yet', orig: 'Baked daily', first: 'First line\nSecond line' },
-  ja: { title: 'どれを元に戻しますか', none: '直した箇所はありません', all: 'すべて元に戻す', restore: '取り消す', row: '元に戻す',
+  ja: { title: 'どれを元に戻しますか', close: '閉じる', none: '直した箇所はありません', all: 'すべて元に戻す', restore: '取り消す', row: '元に戻す',
     unsent: '2 か所を直しました ・ まだ送っていません', orig: '毎朝焼きます', first: '一行目\n二行目' }
 };
 for (const [name, viewport, extra] of [['desktop', { width: 1280, height: 800 }, {}], ['phone', { width: 390, height: 844 }, { hasTouch: true, isMobile: true }]]) {
@@ -617,19 +768,43 @@ test('revert one: the 取り消す notice goes away on close and the list closes
   assert.equal(await activeId(p), 'fixwords-reset');
   await done(p);
 });
-test('revert one: reverting the last text leaves an empty list, hides Undo all, focus goes to Restore and then to the title button', async () => {
-  const p = await open('en');
-  await start(p);
-  await edit(p, '#dup1', 'One');
-  await openList(p);
-  await rowsOf(p).nth(0).locator('button').click();
-  assert.equal(await p.locator('#fixwords-panel').textContent().then(x => x.includes('No changes yet')), true);
-  assert.equal(await p.locator('#fixwords-notice').isVisible(), true);
-  assert.equal(await p.locator('#fixwords-reset-all').isVisible(), false);
-  assert.equal(await activeId(p), 'fixwords-undo');
-  await p.keyboard.press('Escape');
-  assert.equal(await activeId(p), 'fixwords-title');
-  await done(p);
+test('revert one: reverting the last text hides the title, shows Close instead of an empty line, and Restore brings the title back', async () => {
+  for (const lang of ['en', 'ja']) {
+    const l = L[lang];
+    const p = await open(lang);
+    await start(p);
+    await edit(p, '#dup1', 'One');
+    await openList(p);
+    await rowsOf(p).nth(0).locator('button').click();
+    const panel = await p.locator('#fixwords-panel').innerText();
+    assert.equal(await p.locator('#fixwords-list-title').isVisible(), false);
+    assert.equal(panel.includes(l.title), false);
+    assert.equal(panel.includes(l.none), false);
+    assert.equal(await p.locator('#fixwords-notice').isVisible(), true);
+    assert.equal(await p.locator('#fixwords-reset-all').isVisible(), false);
+    const done_ = p.locator('#fixwords-list-done');
+    assert.equal(await done_.isVisible(), true);
+    assert.equal(await done_.textContent(), l.close);
+    const db = await done_.boundingBox(), pb = await p.locator('#fixwords-panel').boundingBox();
+    assert.ok(db.height >= 44 && db.width > pb.width * 0.8);
+    assert.equal(await activeId(p), 'fixwords-undo');
+    // The cross stays at the right edge of the header without the title beside it.
+    const xb = await p.locator('#fixwords-panel button[aria-label]').filter({ visible: true }).first().boundingBox();
+    assert.ok(xb.x + xb.width > pb.x + pb.width - 40);
+    // The notice reads as a status line, not as another boxed row.
+    assert.equal(await p.locator('#fixwords-notice').evaluate(n => getComputedStyle(n).backgroundColor), 'rgba(0, 0, 0, 0)');
+    await p.getByRole('button', { name: l.restore, exact: true }).click();
+    assert.equal(await p.locator('#fixwords-list-title').isVisible(), true);
+    assert.equal(await p.locator('#fixwords-list-title').textContent(), l.title);
+    assert.equal(await done_.isVisible(), false);
+    assert.equal(await rowsOf(p).count(), 1);
+    await rowsOf(p).nth(0).locator('button').click();
+    await done_.click();
+    assert.equal(await p.locator('#fixwords-panel').isVisible(), false);
+    // The title is hidden while the bar is open, so focus lands on the visible button that ends editing.
+    assert.equal(await p.evaluate(() => document.activeElement.textContent), lang === 'en' ? 'Finish editing' : '直すのを終える');
+    await done(p);
+  }
 });
 test('revert one: handed-off status returns after Restore; a row revert makes it unsent', async () => {
   const p = await open('en', { permissions: ['clipboard-read', 'clipboard-write'] });
@@ -710,22 +885,34 @@ test('revert one with comments: rows list edits only, notes stay on row revert, 
   const p = await open('en');
   await start(p);
   await edit(p, '#dup1', 'One');
-  await commentToggle(p).click();
-  await p.locator('#dup2').click();
+  await openComment(p, '#dup2');
   await p.locator('#fixwords-note-input').fill('Why?'); await p.keyboard.press('Control+Enter');
-  await commentToggle(p).click();
   await openList(p);
   assert.equal(await rowsOf(p).count(), 1);
   await rowsOf(p).nth(0).locator('button').click();
   assert.equal(await p.locator('#dup1').textContent(), 'Baked daily');
   assert.equal((await stored(p)).notes.length, 1);
   assert.equal(await p.locator('#fixwords-reset-all').isVisible(), true);
-  assert.ok((await p.locator('#fixwords-panel').textContent()).includes('No changes yet'));
+  // Comments remain, so Undo all stays beside Close; the question title is gone with the rows.
+  assert.equal(await p.locator('#fixwords-list-title').isVisible(), false);
+  assert.equal(await p.locator('#fixwords-list-done').isVisible(), true);
   p.once('dialog', async d => { await d.accept(); });
   await p.locator('#fixwords-reset-all').click();
   assert.equal((await stored(p)).notes, undefined);
   assert.equal(await p.locator('#dup2').getAttribute('data-fixwords-noted'), null);
   assert.equal(await p.locator('#fixwords-panel').isVisible(), false);
+  await done(p);
+});
+test('revert one: a list opened with comments only has no title and focuses Close', async () => {
+  const p = await open('en');
+  await start(p);
+  await openComment(p, '#dup2');
+  await p.locator('#fixwords-note-input').fill('Why?'); await p.keyboard.press('Control+Enter');
+  await resetBtn(p).click(); await p.locator('#fixwords-list-done').waitFor();
+  assert.equal(await rowsOf(p).count(), 0);
+  assert.equal(await p.locator('#fixwords-list-title').isVisible(), false);
+  assert.equal(await p.locator('#fixwords-reset-all').isVisible(), true);
+  assert.equal(await activeId(p), 'fixwords-list-done');
   await done(p);
 });
 test('revert one: opening a comment or label closes the list, bar button hidden when nothing to undo', async () => {
@@ -756,6 +943,88 @@ async function openMarks(config, options = {}) {
 const verdicts = (p, id) => p.locator('#' + id + ' .fixwords-marks button');
 const checked = async (p, id) => (await verdicts(p, id).evaluateAll(b => b.map(x => x.getAttribute('aria-checked')))).join(',');
 const storedMarks = p => p.evaluate(() => (JSON.parse(localStorage.getItem('fixwords:' + location.pathname)) || {}).marks);
+test('marks: unsure choices open optional reasons in ja and en, save on the first text and report normally', async () => {
+  for (const lang of ['ja', 'en']) {
+    const p = await openMarks({ lang, marks: ['OK', '?', '保留？'] }, { permissions: ['clipboard-read', 'clipboard-write'] });
+    const button = verdicts(p, 'm2').nth(1);
+    await button.click(); // Starts editing without the idle pill.
+    assert.equal(await p.locator('#m2a').getAttribute('contenteditable'), 'plaintext-only');
+    const input = p.locator('#fixwords-note-input');
+    assert.equal(await input.getAttribute('placeholder'), lang === 'ja' ? '「?」の理由（任意）' : 'Why "?"? (optional)');
+    assert.equal(await input.evaluate(n => n === document.activeElement), true);
+    await input.fill('Need more detail');
+    await p.keyboard.press('Control+Enter');
+    assert.equal(await button.evaluate(n => n === document.activeElement), true);
+    await p.locator('#fixwords-send').click();
+    const report = await p.evaluate(() => navigator.clipboard.readText());
+    assert.ok(report.includes('?: 2') || report.includes('?：2'));
+    assert.ok(report.includes('Need more detail'));
+    const saved = await p.evaluate(() => JSON.parse(localStorage.getItem('fixwords:' + location.pathname)));
+    assert.equal(saved.notes.find(n => n.c === 'Need more detail').o, '支払い');
+    await button.click(); // Un-pick.
+    assert.equal(await input.count(), 0);
+    await verdicts(p, 'm2').nth(2).click(); // Existing comment is not reopened.
+    assert.equal(await input.count(), 0);
+    await done(p);
+  }
+});
+test('marks: cancel or save empty keeps the verdict, returns focus, and un-pick does not open', async () => {
+  const p = await openMarks({ marks: ['OK', '保留？'] });
+  const button = verdicts(p, 'm1').nth(1);
+  for (const key of ['Escape', 'Control+Enter']) {
+    await button.click();
+    const input = p.locator('#fixwords-note-input');
+    assert.equal(await input.getAttribute('placeholder'), '「保留？」の理由（任意）');
+    if (key === 'Escape') await input.fill('Discard this');
+    await p.keyboard.press(key);
+    assert.equal(await button.getAttribute('aria-checked'), 'true');
+    assert.equal(await button.evaluate(n => n === document.activeElement), true);
+    await button.click();
+    assert.equal(await input.count(), 0);
+    assert.equal(await button.getAttribute('aria-checked'), 'false');
+  }
+  const saved = await p.evaluate(() => JSON.parse(localStorage.getItem('fixwords:' + location.pathname)));
+  assert.equal((saved.notes || []).length, 0);
+  await done(p);
+});
+test('marks: reasons also open during editing, while elements without editable text only receive a verdict', async () => {
+  const p = await openMarks({ marks: ['OK', '?'] });
+  await start(p);
+  await verdicts(p, 'm1').nth(1).click();
+  assert.equal(await p.locator('#fixwords-note-input').isVisible(), true);
+  await p.keyboard.press('Escape');
+  // A deleted item takes a verdict but no reason: its text is out of the report.
+  await verdicts(p, 'm1').nth(0).click();
+  await deleteBlock(p, '#m1 > span:not(.fixwords-marks)');
+  await verdicts(p, 'm1').nth(1).dispatchEvent('click');
+  assert.equal(await verdicts(p, 'm1').nth(1).getAttribute('aria-checked'), 'true');
+  assert.equal(await p.locator('#fixwords-note-input').count(), 0);
+  await done(p);
+  const q = await openMarks({ marks: ['?'] });
+  await q.route('**/empty-mark.html', route => route.fulfill({ contentType: 'text/html; charset=utf-8', body:
+    '<html lang="en"><head><meta name="fixwords" content=\'{"marks":["?"]}\'></head><body>' +
+    '<div id="empty" data-fixwords-mark="1"><img alt="Diagram"></div><script src="/fixwords.js"></script></body></html>' }));
+  await q.goto(env.base + '/empty-mark.html');
+  await verdicts(q, 'empty').first().click();
+  assert.equal(await verdicts(q, 'empty').first().getAttribute('aria-checked'), 'true');
+  assert.equal(await q.locator('#fixwords-note-input').count(), 0);
+  assert.equal(await q.locator('body').evaluate(n => n.classList.contains('fixwords-editing')), false);
+  await done(q);
+});
+test('marks: markNote overrides question defaults, ignores invalid entries, and an empty array disables reasons', async () => {
+  for (const markNote of [['Hold', 'Missing', 3], []]) {
+    const p = await openMarks({ lang: 'en', marks: ['OK', '?', 'Hold'], markNote });
+    await verdicts(p, 'm1').nth(1).click();
+    assert.equal(await p.locator('#fixwords-note-input').count(), 0);
+    await verdicts(p, 'm1').nth(2).click();
+    assert.equal(await p.locator('#fixwords-note-input').count(), markNote.length ? 1 : 0);
+    if (markNote.length) {
+      assert.equal(await p.locator('#fixwords-note-input').getAttribute('placeholder'), 'Why "Hold"? (optional)');
+      await p.keyboard.press('Escape');
+    }
+    await done(p);
+  }
+});
 test('marks: one radio group per item with the configured labels; invalid config adds none', async () => {
   const p = await openMarks({ marks: ['OK', 'NG', '例外'] });
   assert.equal(await p.locator('.fixwords-marks').count(), 4);
@@ -853,8 +1122,7 @@ test('marks: bar status and send button count verdicts, edits and comments', asy
     await edit(p, '#m3 > span:first-child', 'Mail');
     assert.equal(await p.locator('#fixwords-status').textContent(), ja ? '判定 1/3・直し 1 か所 ・ まだ送っていません' : 'Verdicts 1/3, changes: 1 · Not sent yet');
     assert.equal(await p.locator('#fixwords-send').textContent(), ja ? '結果を送る（判定 1/3・直し 1 か所）' : 'Send results (Verdicts 1/3, changes: 1)');
-    await p.locator('#fixwords-comment').click();
-    await p.locator('#m1 > span:first-child').click();
+    await openComment(p, '#m1 > span:first-child');
     await p.locator('#fixwords-note-input').fill('Why?'); await p.keyboard.press('Control+Enter');
     assert.equal(await p.locator('#fixwords-send').textContent(), ja ? '結果を送る（判定 1/3・直し 1 か所・コメント 1 件）' : 'Send results (Verdicts 1/3, changes: 1, comments: 1)');
     await p.locator('#fixwords-send').click();
@@ -891,7 +1159,6 @@ test('marks: buttons are never editable and never open a comment field', async (
   await verdicts(p, 'm1').nth(0).click();
   assert.equal(await p.locator('#fixwords-note-input').count(), 0);
   assert.equal(await checked(p, 'm1'), 'true,false');
-  await p.locator('#fixwords-comment').click();
   assert.equal(await p.locator('.fixwords-marks [tabindex="0"][role="button"], .fixwords-marks[role="button"]').count(), 0);
   await verdicts(p, 'm1').nth(1).click();
   assert.equal(await p.locator('#fixwords-note-input').count(), 0);
@@ -900,7 +1167,7 @@ test('marks: buttons are never editable and never open a comment field', async (
   await p.keyboard.press('Enter');
   assert.equal(await p.locator('#fixwords-note-input').count(), 0);
   assert.equal(await checked(p, 'm3'), 'true,false');
-  await p.locator('#m1 > span:first-child').click();
+  await openComment(p, '#m1 > span:first-child');
   assert.equal(await p.locator('#fixwords-note-input').count(), 1);
   await p.keyboard.press('Escape');
   assert.equal(await p.locator('[data-fixwords-noted]').count(), 0);
@@ -949,6 +1216,163 @@ test('marks: an id that is an Object.prototype name survives a reload', async ()
   await p.reload();
   // The fixture's own meta offers OK, NG and 例外.
   assert.equal(await checked(p, 'm2'), 'false,true,false');
+  await done(p);
+});
+
+async function deleteBlock(p, selector) {
+  await p.locator(selector).focus();
+  await p.locator('#fixwords-delete').click();
+}
+async function blockReport(p) {
+  await p.locator('#fixwords-send').click();
+  await p.locator('#fixwords-panel').waitFor();
+  const value = await p.locator('#fixwords-panel textarea').inputValue();
+  await p.locator('#fixwords-panel').getByRole('button', { name: /^(Close|閉じる)$/ }).click();
+  return value;
+}
+test('deletions: row from cell, original text, focus, suppressed edits and notes survive reload and undo', async () => {
+  const p = await open('blocks'); await start(p);
+  await edit(p, '#cell1', 'Edited');
+  await openComment(p, '#cell2');
+  await p.locator('#fixwords-note-input').fill('Question?'); await p.keyboard.press('Control+Enter');
+  await deleteBlock(p, '#cell1');
+  assert.equal(await p.locator('#row').getAttribute('data-fixwords-deleted'), '');
+  assert.equal(await p.locator('#row [contenteditable], #row [tabindex]').count(), 0);
+  assert.equal(await p.locator('.fixwords-deleted-tag').evaluate(n => n === document.activeElement), true);
+  assert.equal(await p.locator('.fixwords-note-pin').count(), 0);
+  let value = await blockReport(p);
+  assert.match(value, /1\. 削除：One ／ Two/); assert.doesNotMatch(value, /新：|Question/);
+  await p.reload(); await start(p);
+  await p.locator('.fixwords-deleted-tag').click();
+  assert.equal(await p.locator('#cell1').textContent(), 'Edited');
+  value = await blockReport(p); assert.match(value, /新：Edited/); assert.match(value, /Question/);
+  await done(p);
+});
+test('deletions: paragraph occurrence, heading, list item, fallback block, document order and undo list', async () => {
+  const p = await open('blocks'); await start(p);
+  await deleteBlock(p, '#para2'); await deleteBlock(p, '#item > span:first-child');
+  await p.locator('#item .fixwords-marks button').first().click();
+  assert.equal(await p.locator('#item .fixwords-marks button').first().getAttribute('aria-checked'), 'true');
+  await deleteBlock(p, '#heading'); await deleteBlock(p, '#plain');
+  const value = await blockReport(p);
+  assert.match(value, /1\. 削除：Section/);
+  assert.match(value, /2\. 削除（2か所目／全2か所・見出し「Section」の下）：Repeated/);
+  assert.match(value, /3\. 削除：List text/); assert.match(value, /4\. 削除：Plain block/);
+  await p.locator('#fixwords-reset').click();
+  assert.equal(await p.locator('.fixwords-row').count(), 4);
+  await p.locator('.fixwords-row button').first().click();
+  assert.equal(await p.locator('#heading').getAttribute('data-fixwords-deleted'), null);
+  await p.locator('#fixwords-undo').click();
+  assert.equal(await p.locator('#heading').getAttribute('data-fixwords-deleted'), '');
+  p.once('dialog', d => d.accept()); await p.locator('#fixwords-reset-all').click();
+  assert.equal(await p.locator('[data-fixwords-deleted], .fixwords-deleted-tag').count(), 0);
+  await done(p);
+});
+test('deletions: localized counts, toolbar geometry and SVG exclusion', async () => {
+  for (const lang of ['ja', 'en']) for (const width of [390, 1280]) for (const colorScheme of ['light', 'dark']) {
+    const p = await open('blocks', { viewport: { width, height: 900 }, colorScheme });
+    await p.route('**/localized.html', r => r.fulfill({ contentType: 'text/html', body:
+      require('node:fs').readFileSync('tests/fixtures/blocks.html', 'utf8').replace('lang="ja"', 'lang="' + lang + '"').replace('{"marks":["OK","NG"]}', '{}') }));
+    await p.goto(env.base + '/localized.html'); await start(p);
+    await edit(p, '#para1', 'Changed'); await deleteBlock(p, '#cell1');
+    assert.equal(await p.locator('#fixwords-send').textContent(), lang === 'ja' ? '直した内容を送る（直し 1 か所・削除 1 か所）' : 'Send your changes (changes: 1, deletions: 1)');
+    assert.match(await p.locator('#fixwords-status').textContent(), lang === 'ja' ? /直し 1 か所・削除 1 か所/ : /changes: 1, deletions: 1/);
+    await p.locator('#para2').focus();
+    const box = await p.locator('#fixwords-tools').boundingBox(), bar = await p.locator('#fixwords-bar').boundingBox();
+    assert.ok(box.x >= 7 && box.x + box.width <= width - 7 && box.y >= 7 && box.y + box.height < bar.y);
+    await p.locator('#svg').click(); assert.equal(await p.locator('#fixwords-delete').isVisible(), false);
+    await done(p);
+  }
+});
+test('deletions: old saved edits without deletes still load', async () => {
+  const p = await open('en', {}, () => localStorage.setItem('fixwords:/en.html', JSON.stringify({ v: 1, edits: [{ o: 'Baked daily', i: 2, n: 2, t: 'Old edit' }] })));
+  assert.equal(await p.locator('#dup2').textContent(), 'Old edit');
+  assert.equal(await p.locator('[data-fixwords-deleted]').count(), 0); await done(p);
+});
+
+async function openNested(p, body) {
+  await p.route('**/nested.html', route => route.fulfill({ contentType: 'text/html; charset=utf-8', body:
+    '<html lang="en"><title>Nested</title><body>' + body + '<script src="/fixwords.js"></script></body></html>' }));
+  await p.goto(env.base + '/nested.html');
+}
+for (const kind of ['list', 'table']) {
+  test('deletions: nested ' + kind + ' originals, counts and child state survive outer undo and reload', async () => {
+    const p = await open();
+    await openNested(p, kind === 'list'
+      ? '<ul><li><span id="parent">Parent</span><ul><li id="child">Child</li></ul><span>Tail</span></li></ul>'
+      : '<table><tr><td id="parent">Parent</td><td><table><tr><td id="child">Child</td></tr></table></td><td>Tail</td></tr></table>');
+    await start(p);
+    await edit(p, '#child', 'Changed child');
+    await note(p, '#child', 'Child question');
+    // An outer deletion alone suppresses the child's edit and note, using source originals.
+    await deleteBlock(p, '#parent');
+    let report = await blockReport(p);
+    assert.match(report, /1\. Delete: Parent \/ Child \/ Tail/);
+    assert.doesNotMatch(report, /After:|Child question/);
+    await p.locator('.fixwords-deleted-tag').click();
+    report = await blockReport(p);
+    assert.match(report, /After: Changed child/);
+    assert.match(report, /Child question/);
+    await deleteBlock(p, '#child');
+    await deleteBlock(p, '#parent');
+    assert.equal(await p.locator('#fixwords-send').textContent(), 'Send your changes (deletions: 1)');
+    assert.equal(await p.locator('.fixwords-deleted-tag').count(), 1);
+    report = await blockReport(p);
+    assert.match(report, /1\. Delete: Parent \/ Child \/ Tail/);
+    assert.doesNotMatch(report, /2\.|Changed child|Child question/);
+    await p.reload(); await start(p);
+    await p.locator('.fixwords-deleted-tag').click();
+    assert.equal(await p.locator('#child').getAttribute('contenteditable'), null);
+    assert.match(await blockReport(p), /1\. Delete: Child/);
+    await p.locator('.fixwords-deleted-tag').click();
+    report = await blockReport(p);
+    assert.match(report, /After: Changed child/);
+    assert.match(report, /Child question/);
+    await done(p);
+  });
+}
+test('toolbar: click and tap on non-focusable text hide it; toolbar and note retain focus access', async () => {
+  for (const touch of [false, true]) {
+    const p = await open('en', { hasTouch: touch });
+    await start(p);
+    await p.locator('#dup1').focus();
+    await p.keyboard.press('Tab');
+    assert.equal(await p.locator('#fixwords-tools').isVisible(), true);
+    await p.keyboard.press('Escape');
+    await p.locator('#fixwords-tools button').first().click();
+    assert.equal(await p.locator('#fixwords-note-input').isVisible(), true);
+    await p.keyboard.press('Escape');
+    // A newly inserted static node is deliberately outside the boot-time editable items.
+    await p.evaluate(() => {
+      const text = document.createElement('div'); text.id = 'static-text'; text.textContent = 'Static text';
+      text.style.cssText = 'position:fixed;top:250px;left:10px'; document.body.append(text);
+    });
+    await p.locator('#dup1').focus();
+    if (touch) await p.locator('#static-text').tap(); else await p.locator('#static-text').click();
+    assert.equal(await p.evaluate(() => document.activeElement === document.body), true);
+    await p.waitForFunction(() => document.querySelector('#fixwords-tools').hidden);
+    await done(p);
+  }
+});
+test('deletions: suppressed SVG boxes disappear and own tabindex survives saved deletion and restore', async () => {
+  const p = await open();
+  await openNested(p, '<ul><li><span id="parent">Parent</span><svg width="100" height="40"><text id="label" tabindex="-1" role="note" x="0" y="20">Label</text></svg></li></ul>');
+  await start(p);
+  assert.equal(await p.locator('.fixwords-box').count(), 1);
+  await deleteBlock(p, '#parent');
+  assert.equal(await p.locator('.fixwords-box').count(), 0);
+  assert.equal(await p.locator('#label').getAttribute('tabindex'), null);
+  await p.reload(); await start(p);
+  assert.equal(await p.locator('.fixwords-box').count(), 0);
+  // The deleted tag sits over the block's corner, so dispatch the click on the label itself.
+  await p.locator('#label').dispatchEvent('click');
+  await p.locator('#label').dispatchEvent('keydown', { key: 'Enter', bubbles: true });
+  assert.equal(await p.locator('#fixwords-svg-input').count(), 0);
+  await p.locator('.fixwords-deleted-tag').click();
+  assert.equal(await p.locator('.fixwords-box').count(), 1);
+  await p.getByRole('button', { name: 'Finish editing', exact: true }).click();
+  assert.equal(await p.locator('#label').getAttribute('tabindex'), '-1');
+  assert.equal(await p.locator('#label').getAttribute('role'), 'note');
   await done(p);
 });
 

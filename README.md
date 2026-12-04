@@ -52,12 +52,18 @@ Working with a coding agent? Ask it:
 2. Tap any text and rewrite it. Changed text is highlighted.
    If the panel covers the text, press **Hide**: editing goes on and only the ✎ button stays in the corner. Tap ✎ to
    bring the panel back.
-3. To ask a question or leave a remark instead of rewriting, press **💬 Comment**, tap the text and write it
+3. Tap the text to show its toolbar. To ask a question or leave a remark, press **💬 Comment** and write it
    (Ctrl/Cmd+Enter or tapping elsewhere saves). **Comment on the whole page** adds a note that belongs to no text.
-   Commented text gets a dotted underline.
-4. To take back a change, press **Reset changes**. It opens a list of the changed texts; **Undo** on a row reverts
-   just that text, and **Restore** in the notice brings the last one back until the list is closed. **Undo all**
-   reverts every change and deletes every comment after a confirmation. To remove a comment, empty its box.
+   Commented text gets a dotted underline and a 💬 button
+   after its last character, which opens the comment again at any time.
+   The toolbar's **🗑 Delete this row/item/heading/paragraph** marks a whole block for deletion.
+   Press its **Deleted · Undo** tag to restore it. Figure labels offer comments only.
+4. To take back a change, press **Reset changes**. It opens a list of changed texts and deletions, with each deleted
+   block shown as one item; **Undo** on a row reverts
+   just that text, and **Restore** in the notice brings the last one back until the list is closed. Once no
+   changed text is left, the list title goes away and a **Close** button
+   appears. **Undo all** reverts every change, restores deleted blocks and deletes every comment after a confirmation. To remove a
+   comment, empty its box.
 5. Press **Send your changes**. On a touch device (phone, tablet) the share sheet opens; on a computer the list
    is copied to the clipboard. Paste it into a chat or an email to the author.
 
@@ -114,6 +120,7 @@ To have the reader give each item one of a few verdicts instead of writing about
 ```
 
 - Each tagged item gets a row of buttons, shown all the time. Tapping a choice selects it; tapping it again clears it.
+- Choices containing `?` or `？` open an optional reason comment on the item's first editable text, unless it already has a comment. Set `markNote` to an array of labels from `marks` to choose which verdicts ask for a reason (invalid entries are ignored), or `[]` to disable it; cancelling or saving empty keeps the verdict.
 - 1 to 6 choices, each up to 12 characters. Any other value turns verdicts off.
 - Put the attribute on an element that can hold a row of buttons, such as `li`, `div`, `p` or `td`, not on a `tr`.
 - An empty id becomes the item's position among the tagged items (1, 2, …). Items with the same id share one verdict, so give ids to all items or to none.
@@ -238,8 +245,10 @@ Document identity uses titles: identical titles merge, while retitled revisions 
 
 ## Limits
 
-- A piece of text is editable when its element contains only text and line breaks. A sentence with a link or
-  bold word inside is edited part by part.
+- A sentence with a link or bold word inside is edited part by part: the text before it, the link or bold
+  word, and the text after it. The link itself stays. For this the script wraps such text in a
+  `<fixwords-text>` element when the page loads; page styles that count child elements (`:first-child` and the
+  like) can see it. Text in labels, summaries and buttons is not split.
 - Text drawn in images or on a canvas cannot be edited. SVG labels are single-line.
 - The list tells the author what to change; it does not change the source file.
 - Edits live in one browser on one device.
