@@ -295,6 +295,62 @@ class LearnTest(unittest.TestCase):
         file.write_text('Pond — Wording changes\n\n1. Before: wide\n   After: small')
         self.assertEqual(self.cli('log', str(file)).returncode, 0)
 
+    def test_verdict_block_is_skipped(self):
+        # Use the script's own translations so the verdict heading cannot silently drift.
+        source = (ROOT / 'fixwords.js').read_text()
+        strings = json.JSONDecoder().raw_decode(source.split('var STRINGS = ', 1)[1])[0]
+        for lang in ('ja', 'en'):
+            t = strings[lang]
+            with self.subTest(lang=lang):
+                report = '\n'.join([
+                    t['reportTitle'].format(title='Garden'), t['genre'].format(genre='guide'), '',
+                    t['marksHead'].format(n=2, total=3),
+                    '〇' + t['separator'] + 'a1, a2', t['unmarked'] + t['separator'] + 'a3', '',
+                    '1. ' + t['before'] + t['separator'] + 'Old', t['after'].format(text='New')])
+                rows = fw.parse_report(report)
+                self.assertEqual([(r['before'], r['after'], r['genre']) for r in rows], [('Old', 'New', 'guide')])
+        only = fw.parse_report('庭 文言の直し\n\n判定（2件中 1件）\n〇：a1\n未判定：a2')
+        self.assertEqual(only, [])
+
+    def test_title_without_space(self):
+        rows = fw.parse_report('架空レポート文言の直し\n\n1. 元：出来る\n   新：できる')
+        self.assertEqual(rows[0]['doc'], '架空レポート')
+
+    def test_log_takes_several_reports_in_one_text(self):
+        text = ('前置きの文です。\n庭 文言の直し\n\n1. 元：出来る\n   新：できる\n\n'
+                'こちらもお願いします。\n\n池 文言の直し\n種類：案内\n\n1. 元：見る\n   新：確認する\n\nよろしく')
+        result = self.cli('log', text=text)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(result.stdout.strip(), 'logged 2 edits, 0 comments (0 already logged)')
+        rows = [json.loads(x) for x in (self.home / 'log.jsonl').read_text().splitlines()]
+        self.assertEqual([(r['doc'], r['genre'], r['after']) for r in rows],
+                         [('庭', '', 'できる'), ('池', '案内', '確認する')])
+        # A chat line ending in the title words is not a title unless report lines follow it.
+        prose = self.cli('log', text='前回の文言の直し\n1. 了解です')
+        self.assertIn('report title not found', prose.stderr)
+        self.assertEqual(fw.parse_report('これが文言の直し\n\n庭 文言の直し\n1. 元：a\n   新：b')[0]['doc'], '庭')
+        # One bad report keeps the whole text out of the log.
+        bad = self.cli('log', text='丘 文言の直し\n\n1. 元：赤い\n   新：青い\n\n山 文言の直し\n\n1. broken')
+        self.assertEqual(bad.returncode, 2)
+        self.assertEqual(len((self.home / 'log.jsonl').read_text().splitlines()), 2)
+        # Text without any report is an error, as before.
+        none = self.cli('log', text='ありがとう')
+        self.assertEqual(none.returncode, 2)
+        self.assertIn('report title not found', none.stderr)
+
+    def test_log_ts_sets_the_timestamp(self):
+        report = '庭 文言の直し\n\n1. 元：出来る\n   新：できる'
+        result = self.cli('log', '--ts', '2026-03-04T05:06:07.890Z', text=report)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        row = json.loads((self.home / 'log.jsonl').read_text())
+        self.assertEqual(row['ts'], '2026-03-04T05:06:07.890000+00:00')
+        self.assertIn('2026-03', self.cli('stats').stdout)
+        for bad in ('yesterday', '2026-03-04T05:06:07'):
+            with self.subTest(bad=bad):
+                result = self.cli('log', '--ts', bad, text=report.replace('出来る', '有る'))
+                self.assertEqual(result.returncode, 2)
+                self.assertIn('--ts', result.stderr)
+
 
 if __name__ == '__main__':
     unittest.main()
