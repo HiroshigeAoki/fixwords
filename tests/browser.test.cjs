@@ -947,14 +947,26 @@ test('marks: unsure choices open optional reasons in ja and en, save on the firs
   for (const lang of ['ja', 'en']) {
     const p = await openMarks({ lang, marks: ['OK', '?', '保留？'] }, { permissions: ['clipboard-read', 'clipboard-write'] });
     const button = verdicts(p, 'm2').nth(1);
-    await button.click(); // Starts editing without the idle pill.
-    assert.equal(await p.locator('#m2a').getAttribute('contenteditable'), 'plaintext-only');
+    await button.click();
+    // Judging stays judging: the reason field opens without switching the page into editing.
+    const notEditing = async () => {
+      assert.equal(await p.locator('body').evaluate(n => n.classList.contains('fixwords-editing')), false);
+      assert.equal(await p.locator('#m2a').getAttribute('contenteditable'), null);
+      assert.equal(await p.getByRole('button', { name: lang === 'en' ? 'Finish editing' : '直すのを終える', exact: true }).count(), 0);
+    };
+    await notEditing();
     const input = p.locator('#fixwords-note-input');
     assert.equal(await input.getAttribute('placeholder'), lang === 'ja' ? '「?」の理由（任意）' : 'Why "?"? (optional)');
     assert.equal(await input.evaluate(n => n === document.activeElement), true);
     await input.fill('Need more detail');
     await p.keyboard.press('Control+Enter');
     assert.equal(await button.evaluate(n => n === document.activeElement), true);
+    await notEditing();
+    // The saved reason shows as a pin that reopens it, still outside editing.
+    await p.locator('.fixwords-note-pin').click();
+    assert.equal(await input.inputValue(), 'Need more detail');
+    await p.keyboard.press('Escape');
+    await notEditing();
     await p.locator('#fixwords-send').click();
     const report = await p.evaluate(() => navigator.clipboard.readText());
     assert.ok(report.includes('?: 2') || report.includes('?：2'));
