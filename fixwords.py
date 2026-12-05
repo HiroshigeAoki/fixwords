@@ -227,14 +227,31 @@ def occurrence_hint(label):
     return label, None, ''
 
 
+# Older pages wrote the Japanese title without the space ("X文言の直し").
+TITLE = re.compile(r'^(.*?) ?文言の直し$|^(?:(.*) )?— Wording changes$')
+VERDICTS = re.compile(r'^(?:判定（\d+件中 \d+件）|Verdicts \(\d+ of \d+\))$')
+
+
+def report_lines(text):
+    return [re.sub(r'^\s*> ?', '', line).strip() for line in text.lstrip('\ufeff').splitlines()]
+
+
+def split_reports(text):
+    """Split free text, such as a chat message, at each report title."""
+    lines = report_lines(text)
+    starts = [i for i, line in enumerate(lines) if TITLE.match(line)]
+    if not starts:
+        raise ValueError('report title not found')
+    return ['\n'.join(lines[a:b]) for a, b in zip(starts, starts[1:] + [len(lines)])]
+
+
 def parse_report(text):
-    lines = [re.sub(r'^\s*> ?', '', line).strip() for line in text.lstrip('\ufeff').splitlines()]
-    title_index = next((i for i, line in enumerate(lines)
-                        if line == '文言の直し' or line == '— Wording changes'
-                        or line.endswith(' 文言の直し') or line.endswith(' — Wording changes')), None)
+    lines = report_lines(text)
+    title_index = next((i for i, line in enumerate(lines) if TITLE.match(line)), None)
     if title_index is None:
         raise ValueError('report title not found')
-    title = re.sub(r'(?:^| )(?:文言の直し|— Wording changes)$', '', lines[title_index])
+    match = TITLE.match(lines[title_index])
+    title = match[1] if match[1] is not None else match[2] or ''
     body = lines[title_index + 1:]
     genre = ''
     if body and (body[0].startswith('種類：') or body[0].startswith('Type:')):
@@ -246,6 +263,11 @@ def parse_report(text):
         line = body[index]
         index += 1
         if not line or line in ('（直した箇所はありません）', '(No changes)'):
+            continue
+        # Verdicts are not wording; skip the block up to the next blank line.
+        if VERDICTS.match(line):
+            while index < len(body) and body[index]:
+                index += 1
             continue
         match = re.match(r'(\d+)\. (.*)', line)
         if not match:
@@ -371,14 +393,22 @@ def split_hunks(before, after):
 
 def log_report(args):
     text = sys.stdin.read() if args.file == '-' else read_utf8(Path(args.file))
-    items = parse_report(text)
+    items = [item for chunk in split_reports(text) for item in parse_report(chunk)]
     rows = read_rows('log.jsonl')
     def key(row):
         return json.dumps([row.get(k) for k in ('doc', 'kind', 'before', 'after', 'target', 'note', 'occurrence')], ensure_ascii=False)
     seen = {key(row) for row in rows}
     counts = dict(edit=0, comment=0)
     skipped = 0
-    timestamp = datetime.now(timezone.utc).isoformat()
+    timestamp = datetime.now(timezone.utc)
+    if args.ts is not None:
+        try:
+            timestamp = datetime.fromisoformat(args.ts)
+        except ValueError:
+            timestamp = None
+        if timestamp is None or timestamp.tzinfo is None:
+            raise ValueError(f'--ts needs an ISO 8601 time with a UTC offset: {args.ts!r}')
+    timestamp = timestamp.astimezone(timezone.utc).isoformat()
     for item in items:
         if args.doc is not None:
             item['doc'] = args.doc
@@ -569,10 +599,11 @@ def main(argv=None):
     hash_command = commands.add_parser('hash', help='print the CSP hash', epilog='Example: fixwords.py hash --script fixwords.js')
     for command in (inject, hash_command):
         command.add_argument('--script', type=Path, default=Path(__file__).resolve().with_name('fixwords.js'), help='script to inline (default: fixwords.js next to fixwords.py)')
-    log = commands.add_parser('log', help='store a received wording report locally')
+    log = commands.add_parser('log', help='store received wording reports locally', description='The text may hold several reports and surrounding chat text; each report starts at its title line.')
     log.add_argument('file', nargs='?', default='-', help='UTF-8 report file, or - for stdin (default)')
     log.add_argument('--genre', help='override report genre')
     log.add_argument('--doc', help='override document title')
+    log.add_argument('--ts', metavar='TIME', help='time the report was received, ISO 8601 with offset (default: now)')
     commands.add_parser('learn', help='generate prh.yml, candidates.md and digest.md in the data home', description='Promote repeated word pairs (3 times in 2 documents), applying accept/reject decisions. No network or LLM calls.')
     for action in ('accept', 'reject'):
         decision = commands.add_parser(action, help=f'{action} a word pair and regenerate outputs')

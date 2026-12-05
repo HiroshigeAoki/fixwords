@@ -157,6 +157,7 @@ Save a received report as `report.txt`, then run these commands (Python 3, stdli
 ```sh
 python3 fixwords.py log report.txt             # or: log - < report.txt
 python3 fixwords.py log report.txt --genre guide --doc 'Garden leaflet'
+python3 fixwords.py log chat.txt --ts 2026-03-04T09:00:00+09:00   # when it was received
 python3 fixwords.py learn
 python3 fixwords.py stats
 ```
@@ -165,6 +166,9 @@ The log and generated files live in `~/.local/share/fixwords/`, or `$FIXWORDS_HO
 The directory is private (0700), files are 0600, and writes use atomic replacement. Nothing is sent
 anywhere. Japanese and English reports, including comments, are supported. Logging the same report
 again adds nothing. `--doc` overrides its title; `--genre` overrides its optional Type/種類 line.
+The text may be a whole chat message: each report starts at its title line, text around the reports
+is ignored, and if any report cannot be read nothing is logged. Verdicts are not logged. `--ts` records
+when the report was received instead of now, which `stats` groups by month.
 
 `learn` produces three files, overwriting the previous generated versions:
 
