@@ -522,7 +522,7 @@
     // Items are collected in document order; use the clicked element even for shared verdict ids.
     var it = items.filter(function (item) { return node.contains(item.node); })[0];
     if (!it || it.note || suppressed(it)) return;
-    if (!editing) setEditing(true);
+    // The reason opens where the reader is: judging does not switch the page into editing.
     openNote({ item: it, choice: choice, returnFocus: button });
   }
   var sent = saved && saved.v === 1 && typeof saved.sent === "string" ? saved.sent : "";
