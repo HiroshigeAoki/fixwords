@@ -236,10 +236,21 @@ def report_lines(text):
     return [re.sub(r'^\s*> ?', '', line).strip() for line in text.lstrip('\ufeff').splitlines()]
 
 
+def titles(lines):
+    """Indexes of title lines; a chat line ending in the title words counts only when report lines follow."""
+    for i, line in enumerate(lines):
+        if not TITLE.match(line):
+            continue
+        rest = next((x for x in lines[i + 1:] if x), '')
+        if (not rest or VERDICTS.match(rest) or re.match(r'\d+\. (?:（図）|\(figure\) )?(?:元|Before|コメント|Comment|削除|Delete)|種類：|Type:', rest)
+                or rest in ('（直した箇所はありません）', '(No changes)')):
+            yield i
+
+
 def split_reports(text):
     """Split free text, such as a chat message, at each report title."""
     lines = report_lines(text)
-    starts = [i for i, line in enumerate(lines) if TITLE.match(line)]
+    starts = list(titles(lines))
     if not starts:
         raise ValueError('report title not found')
     return ['\n'.join(lines[a:b]) for a, b in zip(starts, starts[1:] + [len(lines)])]
@@ -247,7 +258,7 @@ def split_reports(text):
 
 def parse_report(text):
     lines = report_lines(text)
-    title_index = next((i for i, line in enumerate(lines) if TITLE.match(line)), None)
+    title_index = next(titles(lines), None)
     if title_index is None:
         raise ValueError('report title not found')
     match = TITLE.match(lines[title_index])

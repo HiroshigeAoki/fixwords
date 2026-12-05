@@ -168,7 +168,7 @@ anywhere. Japanese and English reports, including comments, are supported. Loggi
 again adds nothing. `--doc` overrides its title; `--genre` overrides its optional Type/種類 line.
 The text may be a whole chat message: each report starts at its title line, text around the reports
 is ignored, and if any report cannot be read nothing is logged. Verdicts are not logged. `--ts` records
-when the report was received instead of now, which `stats` groups by month.
+when the report was received instead of now (give an offset such as `+09:00`); `stats` groups by UTC month.
 
 `learn` produces three files, overwriting the previous generated versions:
 

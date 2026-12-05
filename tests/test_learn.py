@@ -325,6 +325,10 @@ class LearnTest(unittest.TestCase):
         rows = [json.loads(x) for x in (self.home / 'log.jsonl').read_text().splitlines()]
         self.assertEqual([(r['doc'], r['genre'], r['after']) for r in rows],
                          [('庭', '', 'できる'), ('池', '案内', '確認する')])
+        # A chat line ending in the title words is not a title unless report lines follow it.
+        prose = self.cli('log', text='前回の文言の直し\n1. 了解です')
+        self.assertIn('report title not found', prose.stderr)
+        self.assertEqual(fw.parse_report('これが文言の直し\n\n庭 文言の直し\n1. 元：a\n   新：b')[0]['doc'], '庭')
         # One bad report keeps the whole text out of the log.
         bad = self.cli('log', text='丘 文言の直し\n\n1. 元：赤い\n   新：青い\n\n山 文言の直し\n\n1. broken')
         self.assertEqual(bad.returncode, 2)
