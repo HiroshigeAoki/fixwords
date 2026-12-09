@@ -5,12 +5,14 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>fixwords — let readers fix the wording of a page</title>
   <meta name="description" content="One script file that lets the people you share a page with rewrite its wording and send back the list of changes.">
+  <meta name="fixwords" content='{"title":"fixwords","send_to":"This is a live demo. Paste the list anywhere to see it."}'>
   <style>
     :root { --paper: #fffaf0; --ink: #29251e; --accent: #375445; --sample: #f3ebdc; }
     body {
       max-inline-size: 42rem;
       margin-inline: auto;
       padding: clamp(1.25rem, 5vw, 3rem);
+      padding-block-end: 14rem;
       color: var(--ink);
       background: var(--paper);
       font: 1rem/1.65 system-ui, sans-serif;
@@ -22,12 +24,10 @@
     a:focus-visible { outline: 2px solid var(--accent); outline-offset: 4px; }
     .pitch { margin-block: 1rem; font-size: 1.25rem; }
     .demo {
-      display: inline-block;
       padding: 0.65rem 1rem;
       border-radius: 0.4rem;
-      color: white;
-      background: var(--accent);
-      font-weight: 650;
+      border-inline-start: 0.25rem solid var(--accent);
+      background: var(--sample);
     }
     section, footer { margin-block-start: 2rem; }
     ol { margin-block: 0; padding-inline-start: 1.5rem; }
@@ -45,22 +45,22 @@
 <body>
   <header>
     <h1>fixwords</h1>
-    <a href="ja/" lang="ja" hreflang="ja">日本語</a>
+    <a href="ja/" lang="ja" hreflang="ja" data-no-edit>日本語</a>
   </header>
   <main>
     <p class="pitch">Let the people you shared a page with fix its wording themselves.</p>
-    <a class="demo" href="examples/demo.html">Try the live demo</a>
+    <p class="demo" data-no-edit>Try it here: press <strong>Fix wording</strong> at the bottom, tap any sentence on this page and rewrite it, then press <strong>Send your changes</strong>. Your edits stay in this browser.</p>
     <section>
       <h2>How it works</h2>
       <ol>
-        <li>Put <code>fixwords.js</code> next to your HTML and add <code>&lt;script src="fixwords.js"&gt;&lt;/script&gt;</code> before <code>&lt;/body&gt;</code>.</li>
+        <li>Put <code data-no-edit>fixwords.js</code> next to your HTML and add <code data-no-edit>&lt;script src="fixwords.js"&gt;&lt;/script&gt;</code> before <code data-no-edit>&lt;/body&gt;</code>.</li>
         <li>The reader presses <strong>Fix wording</strong>, then taps text to rewrite it.</li>
         <li>The reader presses <strong>Send your changes</strong> and shares the list in chat or email.</li>
       </ol>
     </section>
     <section>
       <h2>Sample output</h2>
-      <pre>The little bakery — Wording changes
+      <pre data-no-edit>The little bakery — Wording changes
 
 1. Before: Warm bread for a slower morning.
    After: Warm bread for a slow morning.
@@ -69,9 +69,10 @@
    After: Bake the bread</pre>
     </section>
   </main>
-  <footer>
+  <footer data-no-edit>
     <a href="https://github.com/HiroshigeAoki/fixwords">GitHub repository</a>
     <a href="https://github.com/HiroshigeAoki/fixwords/raw/refs/heads/main/fixwords.js">Download fixwords.js</a>
   </footer>
+  <script src="fixwords.js"></script>
 </body>
 </html>

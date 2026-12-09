@@ -4,7 +4,7 @@
 
 Let the people you shared a page with fix its wording themselves.
 
-[Try it live](https://hiroshigeaoki.github.io/fixwords/examples/demo.html) · [Project site](https://hiroshigeaoki.github.io/fixwords/)
+[Try it live](https://hiroshigeaoki.github.io/fixwords/)
 
 You made a mockup or a draft page (perhaps with an AI coding agent) and sent it to colleagues who do not write
 code. They spot wording they would change. With fixwords on the page they rewrite the text right where they see
@@ -35,7 +35,7 @@ Copy [`fixwords.js`](fixwords.js) from this repository, put it next to your HTML
 <script src="fixwords.js"></script>
 ```
 
-That is all. Open the page and a "Fix wording" bar appears at the bottom. To try the demo offline, open
+That is all. Open the page and a "Fix wording" bar appears at the bottom. To try it first, open
 [`examples/demo.html`](examples/demo.html) from a copy of this repository; it works straight from the file, with
 no server.
 

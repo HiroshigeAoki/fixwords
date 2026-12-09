@@ -4,7 +4,7 @@
 
 共有したページの文言を、見た人が自分で直せるようにする小さな道具です。
 
-[デモを試す](https://hiroshigeaoki.github.io/fixwords/examples/demo.ja.html) · [使い方](https://hiroshigeaoki.github.io/fixwords/ja/)
+[デモを試す](https://hiroshigeaoki.github.io/fixwords/ja/)
 
 モックや下書きのページを作って（AI に作らせた場合も含みます）、コードを書かない同僚に見てもらったとします。
 同僚は、直したい言い回しを見つけます。fixwords を入れたページなら、同僚は画面の上でその文字を書き換え、ボタンを1つ
@@ -35,7 +35,8 @@
 ```
 
 これだけです。ページを開くと、下に「文言を直す」のバーが出ます。
-オフラインで試す場合は、このリポジトリを手元にコピーして [`examples/demo.ja.html`](examples/demo.ja.html) をブラウザーで開いてください。
+先に試すなら、このリポジトリを手元に置いて [`examples/demo.html`](examples/demo.html) をブラウザーで開いてください。
+サーバーは要らず、ファイルを直接開くだけで動きます。
 
 AI に作業させている場合は、こう頼めば済みます。
 

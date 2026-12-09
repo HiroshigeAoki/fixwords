@@ -2,18 +2,19 @@ const { after, before, describe, test } = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
-const { setup, problems } = require('./helper.cjs');
+const { setup, start, problems } = require('./helper.cjs');
 
-const landings = ['/', '/ja/'];
 const demos = [
-  ['/examples/demo.html', '✎ Fix wording'],
-  ['/examples/demo.ja.html', '✎ 文言を直す'],
+  ['/', '✎ Fix wording'],
+  ['/ja/', '✎ 文言を直す'],
 ];
+const landings = demos.map(([route]) => route);
+const offlineExample = '/examples/demo.html';
 const repo = path.resolve(__dirname, '..');
 const allowedHosts = ['github.com', 'hiroshigeaoki.github.io'];
 
-test('the Pages root has both landing pages, both demos and an empty .nojekyll', () => {
-  for (const route of [...landings, ...demos.map(([route]) => route)]) {
+test('the Pages root has both landing pages, the offline example and an empty .nojekyll', () => {
+  for (const route of [...landings, offlineExample]) {
     const file = path.join(repo, route.endsWith('/') ? route + 'index.html' : route);
     assert.ok(fs.existsSync(file), file);
   }
@@ -42,9 +43,24 @@ describe('GitHub Pages', () => {
         await page.close();
       }
     });
+
+    test(route + ' keeps the pitch editable and protects the demo instructions, code and links', async () => {
+      const page = await env.browser.newPage();
+      try {
+        await page.goto(env.base + route);
+        await start(page);
+        assert.equal(await page.locator('.pitch').getAttribute('contenteditable'), 'plaintext-only');
+        for (const selector of ['.demo', 'header a', 'code', 'pre', 'footer']) {
+          assert.ok(await page.locator(selector).count(), selector);
+          assert.equal(await page.locator(`${selector}[contenteditable], ${selector} [contenteditable]`).count(), 0, selector);
+        }
+      } finally {
+        await page.close();
+      }
+    });
   }
 
-  for (const route of [...landings, ...demos.map(([route]) => route)]) {
+  for (const route of [...landings, offlineExample]) {
     test(route + ' has valid local links and sources', async () => {
       const page = await env.browser.newPage({ javaScriptEnabled: false });
       try {
@@ -53,7 +69,13 @@ describe('GitHub Pages', () => {
         const response = await page.goto(env.base + route);
         assert.equal(response.status(), 200);
 
-        if (landings.includes(route)) assert.equal(await page.locator('script').count(), 0);
+        if (landings.includes(route)) {
+          const scripts = page.locator('script');
+          assert.equal(await scripts.count(), 1);
+          const src = await scripts.getAttribute('src');
+          assert.ok(src);
+          assert.equal(new URL(src, page.url()).href, env.base + '/fixwords.js');
+        }
         const references = await page.locator('[href], [src]').evaluateAll(elements =>
           elements.flatMap(element =>
             ['href', 'src'].filter(attr => element.hasAttribute(attr)).map(attr => element.getAttribute(attr))));

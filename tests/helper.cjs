@@ -6,7 +6,6 @@ const publishedFiles = new Map([
   ['/', 'index.html'],
   ['/ja/', 'ja/index.html'],
   ['/examples/demo.html', 'examples/demo.html'],
-  ['/examples/demo.ja.html', 'examples/demo.ja.html'],
   ['/fixwords.js', 'fixwords.js'],
 ]);
 exports.setup = async function () {

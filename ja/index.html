@@ -5,12 +5,14 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>fixwords — 見た人がページの文言を直せる</title>
   <meta name="description" content="共有したページの文言を、見た人がその場で書き換えて、変更の一覧を送り返せるスクリプトです。">
+  <meta name="fixwords" content='{"title":"fixwords","send_to":"デモです。変更の一覧をメモ帳などに貼り付けて確認できます。"}'>
   <style>
     :root { --paper: #fffaf0; --ink: #29251e; --accent: #375445; --sample: #f3ebdc; }
     body {
       max-inline-size: 42rem;
       margin-inline: auto;
       padding: clamp(1.25rem, 5vw, 3rem);
+      padding-block-end: 14rem;
       color: var(--ink);
       background: var(--paper);
       font: 1rem/1.65 system-ui, sans-serif;
@@ -22,12 +24,10 @@
     a:focus-visible { outline: 2px solid var(--accent); outline-offset: 4px; }
     .pitch { margin-block: 1rem; font-size: 1.25rem; }
     .demo {
-      display: inline-block;
       padding: 0.65rem 1rem;
       border-radius: 0.4rem;
-      color: white;
-      background: var(--accent);
-      font-weight: 650;
+      border-inline-start: 0.25rem solid var(--accent);
+      background: var(--sample);
     }
     section, footer { margin-block-start: 2rem; }
     ol { margin-block: 0; padding-inline-start: 1.5rem; }
@@ -45,22 +45,22 @@
 <body>
   <header>
     <h1>fixwords</h1>
-    <a href="../" lang="en" hreflang="en">English</a>
+    <a href="../" lang="en" hreflang="en" data-no-edit>English</a>
   </header>
   <main>
     <p class="pitch">共有したページの文言を、見た人がその場で直せます。</p>
-    <a class="demo" href="../examples/demo.ja.html">デモを試す</a>
+    <p class="demo" data-no-edit>このページで試せます。下の「文言を直す」を押し、このページの好きな文を選んで書き換え、「直した内容を送る」を押してください。直した内容はこのブラウザーにだけ残ります。</p>
     <section>
       <h2>使い方</h2>
       <ol>
-        <li><code>fixwords.js</code> を HTML と同じ場所に置き、<code>&lt;/body&gt;</code> の前に <code>&lt;script src="fixwords.js"&gt;&lt;/script&gt;</code> を追加します。</li>
+        <li><code data-no-edit>fixwords.js</code> を HTML と同じ場所に置き、<code data-no-edit>&lt;/body&gt;</code> の前に <code data-no-edit>&lt;script src="fixwords.js"&gt;&lt;/script&gt;</code> を追加します。</li>
         <li>ページを見た人は「文言を直す」を押し、直したい箇所を選んで書き換えます。</li>
         <li>「直した内容を送る」を押し、変更の一覧をチャットやメールで送ります。</li>
       </ol>
     </section>
     <section>
       <h2>変更一覧の例</h2>
-      <pre>小さなパン屋 文言の直し
+      <pre data-no-edit>小さなパン屋 文言の直し
 
 1. 元：ゆっくり過ごす朝に、焼きたてのパンを。
    新：朝食に、焼きたてのパンを。
@@ -69,9 +69,10 @@
    新：パンを焼き上げる</pre>
     </section>
   </main>
-  <footer>
+  <footer data-no-edit>
     <a href="https://github.com/HiroshigeAoki/fixwords">GitHub リポジトリ</a>
     <a href="https://github.com/HiroshigeAoki/fixwords/raw/refs/heads/main/fixwords.js">fixwords.js をダウンロード</a>
   </footer>
+  <script src="../fixwords.js"></script>
 </body>
 </html>
