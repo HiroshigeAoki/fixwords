@@ -67,6 +67,7 @@ describe('GitHub Pages', () => {
         await button.click();
         assert.equal(await page.evaluate(() => navigator.clipboard.readText()), prompt);
         assert.notEqual(await button.textContent(), label);
+        assert.equal(await page.locator('#copy-status').textContent(), await button.textContent());
         await start(page);
         assert.equal(await page.locator('#setup-prompt[contenteditable], button.copy[contenteditable]').count(), 0);
       } finally {

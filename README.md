@@ -44,7 +44,7 @@ demo.
 Working with a coding agent? Paste this prompt:
 
 ```text
-Add fixwords to this page. Download https://github.com/HiroshigeAoki/fixwords/raw/refs/heads/main/fixwords.js, save it next to the HTML file, and add <script src="fixwords.js"></script> just before </body>. Later, when I paste a fixwords list of wording changes, apply each Before → After change to the source.
+Add fixwords to this page. Download https://github.com/HiroshigeAoki/fixwords/raw/refs/heads/main/fixwords.js, save it next to the HTML file, and add <script src="fixwords.js"></script> just before </body>. Later, when I paste a fixwords list of wording changes, edit the source: replace each Before text with its After text (an item marked (figure) is text inside an SVG), and treat comments as notes on that text.
 ```
 
 ## Fixing the wording

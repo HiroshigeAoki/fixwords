@@ -43,7 +43,7 @@ AI は一覧どおりに元のファイルを直します。自分で直して�
 AI に作業させている場合は、このプロンプトを貼れば済みます。
 
 ```text
-このページに fixwords を入れてください。https://github.com/HiroshigeAoki/fixwords/raw/refs/heads/main/fixwords.js をダウンロードして HTML と同じ場所に置き、</body> の直前に <script src="fixwords.js"></script> を足してください。このあと fixwords の変更一覧を貼ったら、「元」を「新」に直す形でソースに反映してください。
+このページに fixwords を入れてください。https://github.com/HiroshigeAoki/fixwords/raw/refs/heads/main/fixwords.js をダウンロードして HTML と同じ場所に置き、</body> の直前に <script src="fixwords.js"></script> を足してください。このあと fixwords の変更一覧を貼ったら、ソースを直してください。各項目の「元」の文を「新」の文に置き換え（「（図）」の付いた項目は SVG の中の文字です）、コメントはその箇所へのメモとして扱ってください。
 ```
 
 ## 直すときの操作

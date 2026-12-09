@@ -51,6 +51,7 @@
       cursor: pointer;
     }
     .copy:focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; }
+    .visually-hidden { position: absolute; inline-size: 1px; block-size: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
     footer { display: flex; flex-wrap: wrap; gap: 0.5rem 1.25rem; }
   </style>
 </head>
@@ -73,8 +74,9 @@
     <section>
       <h2>AI に入れてもらう</h2>
       <p>このプロンプトを AI に貼ってください。</p>
-      <pre id="setup-prompt" data-no-edit>このページに fixwords を入れてください。https://github.com/HiroshigeAoki/fixwords/raw/refs/heads/main/fixwords.js をダウンロードして HTML と同じ場所に置き、&lt;/body&gt; の直前に &lt;script src="fixwords.js"&gt;&lt;/script&gt; を足してください。このあと fixwords の変更一覧を貼ったら、「元」を「新」に直す形でソースに反映してください。</pre>
+      <pre id="setup-prompt" data-no-edit>このページに fixwords を入れてください。https://github.com/HiroshigeAoki/fixwords/raw/refs/heads/main/fixwords.js をダウンロードして HTML と同じ場所に置き、&lt;/body&gt; の直前に &lt;script src="fixwords.js"&gt;&lt;/script&gt; を足してください。このあと fixwords の変更一覧を貼ったら、ソースを直してください。各項目の「元」の文を「新」の文に置き換え（「（図）」の付いた項目は SVG の中の文字です）、コメントはその箇所へのメモとして扱ってください。</pre>
       <button type="button" class="copy" data-no-edit data-done="コピーしました" data-failed="文字を選んでコピーしてください" hidden>プロンプトをコピー</button>
+      <span id="copy-status" class="visually-hidden" role="status" data-no-edit></span>
     </section>
     <p>コメントや、項目ごとの OK／NG 判定も付けられます。詳しくは <a href="https://github.com/HiroshigeAoki/fixwords/blob/main/README.ja.md" data-no-edit>README</a> を見てください。</p>
   </main>
@@ -87,15 +89,22 @@
       var button = document.querySelector('.copy');
       var prompt = document.getElementById('setup-prompt');
       if (!button || !prompt || !navigator.clipboard) return;
+      var status = document.getElementById('copy-status');
       var label = button.textContent;
+      var timer;
+      function show(text) {
+        button.textContent = text;
+        status.textContent = text;
+        clearTimeout(timer);
+        timer = setTimeout(function () { button.textContent = label; status.textContent = ''; }, 2500);
+      }
       button.hidden = false;
       button.addEventListener('click', function () {
         navigator.clipboard.writeText(prompt.textContent).then(function () {
-          button.textContent = button.dataset.done;
+          show(button.dataset.done);
         }, function () {
-          button.textContent = button.dataset.failed;
+          show(button.dataset.failed);
         });
-        setTimeout(function () { button.textContent = label; }, 2500);
       });
     })();
   </script>
