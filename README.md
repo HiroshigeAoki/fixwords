@@ -2,13 +2,14 @@
 
 [日本語](README.ja.md)
 
-Let the people you shared a page with fix its wording themselves.
+Polish the wording of a page right where you read it, then hand the changes to your AI.
 
 [Try it live](https://hiroshigeaoki.github.io/fixwords/)
 
-You made a mockup or a draft page (perhaps with an AI coding agent) and sent it to colleagues who do not write
-code. They spot wording they would change. With fixwords on the page they rewrite the text right where they see
-it, press one button, and paste the result into a chat or an email to you:
+You have a slide deck or a web page in HTML, perhaps made by an AI coding agent. Reading it, you want to change a
+word here and a phrase there. Describing each edit to the agent ("on slide 4, in the third bullet, change ...") is
+slow and easy to get wrong. With fixwords on the page you rewrite the text right where you read it, press one
+button, and paste the result into your agent:
 
 ```
 The little bakery — Wording changes
@@ -20,7 +21,8 @@ The little bakery — Wording changes
    After: Bake the bread
 ```
 
-You apply the list to the source yourself, or paste it to your agent.
+The agent applies the list to the source, or you do it yourself. The same works when you share the page with
+colleagues who do not write code: they fix the wording the same way and send you the list in a chat or an email.
 
 - One script file, no dependencies, no build step, no server. Nothing is sent anywhere by the script.
 - Works on plain static HTML, including text labels inside inline SVG figures.
@@ -43,7 +45,7 @@ Working with a coding agent? Ask it:
 
 > Add fixwords to this page: copy fixwords.js next to the HTML file and load it with a script tag before `</body>`.
 
-## What the reader does
+## Fixing the wording
 
 1. Press **Fix wording**.
 2. Tap any text and rewrite it. Changed text is highlighted.
@@ -62,7 +64,7 @@ Working with a coding agent? Ask it:
    appears. **Undo all** reverts every change, restores deleted blocks and deletes every comment after a confirmation. To remove a
    comment, empty its box.
 5. Press **Send your changes**. On a touch device (phone, tablet) the share sheet opens; on a computer the list
-   is copied to the clipboard. Paste it into a chat or an email to the author.
+   is copied to the clipboard. Paste it into your agent, or into a chat or an email to the page's author.
 
 The list looks like this. Comments come after the edits:
 

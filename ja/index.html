@@ -3,8 +3,8 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>fixwords — 見た人がページの文言を直せる</title>
-  <meta name="description" content="共有したページの文言を、見た人がその場で書き換えて、変更の一覧を送り返せるスクリプトです。">
+  <title>fixwords — ページの文言をその場で推敲する</title>
+  <meta name="description" content="HTML ページの文言をその場で書き換え、変更の一覧を AI や作った人に渡せるスクリプトです。">
   <meta name="fixwords" content='{"title":"fixwords","send_to":"デモです。変更の一覧をメモ帳などに貼り付けて確認できます。"}'>
   <style>
     :root { --paper: #fffaf0; --ink: #29251e; --accent: #375445; --sample: #f3ebdc; }
@@ -48,14 +48,14 @@
     <a href="../" lang="en" hreflang="en" data-no-edit>English</a>
   </header>
   <main>
-    <p class="pitch">共有したページの文言を、見た人がその場で直せます。</p>
+    <p class="pitch">ページの文言を読みながらその場で推敲し、直した内容を AI に渡せます。</p>
     <p class="demo" data-no-edit>このページで試せます。下の「文言を直す」を押し、このページの好きな文を選んで書き換え、「直した内容を送る」を押してください。直した内容はこのブラウザーにだけ残ります。</p>
     <section>
       <h2>使い方</h2>
       <ol>
         <li><code data-no-edit>fixwords.js</code> を HTML と同じ場所に置き、<code data-no-edit>&lt;/body&gt;</code> の前に <code data-no-edit>&lt;script src="fixwords.js"&gt;&lt;/script&gt;</code> を追加します。</li>
-        <li>ページを見た人は「文言を直す」を押し、直したい箇所を選んで書き換えます。</li>
-        <li>「直した内容を送る」を押し、変更の一覧をチャットやメールで送ります。</li>
+        <li>「文言を直す」を押し、ページの直したい箇所を選んで書き換えます。</li>
+        <li>「直した内容を送る」を押し、変更の一覧を AI に貼ります。コードを書かない人に見てもらい、同じ手順で直した一覧をチャットやメールで送ってもらうこともできます。</li>
       </ol>
     </section>
     <section>
