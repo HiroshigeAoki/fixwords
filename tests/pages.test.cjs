@@ -55,13 +55,15 @@ describe('GitHub Pages', () => {
       }
     });
 
-    test(route + ' keeps the pitch editable and protects the demo instructions, code and links', async () => {
+    test(route + ' keeps the pitch and the demo hint editable and protects code and links', async () => {
       const page = await env.browser.newPage();
       try {
         await page.goto(env.base + route);
         await start(page);
-        assert.equal(await page.locator('.pitch').getAttribute('contenteditable'), 'plaintext-only');
-        for (const selector of ['.demo', 'header a', 'code', 'footer']) {
+        for (const selector of ['.pitch', '.demo']) {
+          assert.equal(await page.locator(selector).getAttribute('contenteditable'), 'plaintext-only', selector);
+        }
+        for (const selector of ['header a', 'code', 'footer']) {
           assert.ok(await page.locator(selector).count(), selector);
           assert.equal(await page.locator(`${selector}[contenteditable], ${selector} [contenteditable]`).count(), 0, selector);
         }
