@@ -32,6 +32,25 @@
     section, footer { margin-block-start: 2rem; }
     ol { margin-block: 0; padding-inline-start: 1.5rem; }
     li + li { margin-block-start: 0.35rem; }
+    pre {
+      margin-block: 0.5rem;
+      padding: 1rem;
+      border-radius: 0.4rem;
+      background: var(--sample);
+      white-space: pre-wrap;
+      overflow-wrap: anywhere;
+    }
+    .copy {
+      padding: 0.5rem 0.9rem;
+      border: 0;
+      border-radius: 0.4rem;
+      color: white;
+      background: var(--accent);
+      font: inherit;
+      font-weight: 650;
+      cursor: pointer;
+    }
+    .copy:focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; }
     footer { display: flex; flex-wrap: wrap; gap: 0.5rem 1.25rem; }
   </style>
 </head>
@@ -51,11 +70,35 @@
         <li>Press “Send your changes” and paste the list into your AI agent. Colleagues who do not write code can do the same on a page you share and send you the list.</li>
       </ol>
     </section>
+    <section>
+      <h2>Set it up with your AI</h2>
+      <p>Paste this prompt into your AI agent.</p>
+      <pre id="setup-prompt" data-no-edit>Add fixwords to this page. Download https://github.com/HiroshigeAoki/fixwords/raw/refs/heads/main/fixwords.js, save it next to the HTML file, and add &lt;script src="fixwords.js"&gt;&lt;/script&gt; just before &lt;/body&gt;. Later, when I paste a fixwords list of wording changes, apply each Before → After change to the source.</pre>
+      <button type="button" class="copy" data-no-edit data-done="Copied" data-failed="Select the text and copy it" hidden>Copy the prompt</button>
+    </section>
+    <p>fixwords also takes comments and per-item verdicts such as OK / NG. See the <a href="https://github.com/HiroshigeAoki/fixwords#readme" data-no-edit>README</a>.</p>
   </main>
   <footer data-no-edit>
     <a href="https://github.com/HiroshigeAoki/fixwords">GitHub repository</a>
     <a href="https://github.com/HiroshigeAoki/fixwords/raw/refs/heads/main/fixwords.js">Download fixwords.js</a>
   </footer>
+  <script>
+    (function () {
+      var button = document.querySelector('.copy');
+      var prompt = document.getElementById('setup-prompt');
+      if (!button || !prompt || !navigator.clipboard) return;
+      var label = button.textContent;
+      button.hidden = false;
+      button.addEventListener('click', function () {
+        navigator.clipboard.writeText(prompt.textContent).then(function () {
+          button.textContent = button.dataset.done;
+        }, function () {
+          button.textContent = button.dataset.failed;
+        });
+        setTimeout(function () { button.textContent = label; }, 2500);
+      });
+    })();
+  </script>
   <script src="fixwords.js"></script>
 </body>
 </html>

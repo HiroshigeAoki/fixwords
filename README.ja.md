@@ -40,9 +40,11 @@ AI は一覧どおりに元のファイルを直します。自分で直して�
 サーバーは要らず、ファイルを直接開くだけで動きます。
 先に試すなら、[紹介ページ](https://hiroshigeaoki.github.io/fixwords/ja/)を開いてください。ページそのものがデモで、そのまま直せます。
 
-AI に作業させている場合は、こう頼めば済みます。
+AI に作業させている場合は、このプロンプトを貼れば済みます。
 
-> このページに fixwords を入れて。fixwords.js を HTML と同じ場所にコピーし、`</body>` の前で script タグで読み込んで。
+```text
+このページに fixwords を入れてください。https://github.com/HiroshigeAoki/fixwords/raw/refs/heads/main/fixwords.js をダウンロードして HTML と同じ場所に置き、</body> の直前に <script src="fixwords.js"></script> を足してください。このあと fixwords の変更一覧を貼ったら、「元」を「新」に直す形でソースに反映してください。
+```
 
 ## 直すときの操作
 

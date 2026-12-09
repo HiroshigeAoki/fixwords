@@ -54,6 +54,26 @@ describe('GitHub Pages', () => {
       }
     });
 
+    test(route + ' copies the setup prompt for an AI agent', async () => {
+      const context = await env.browser.newContext({ permissions: ['clipboard-read', 'clipboard-write'] });
+      const page = await context.newPage();
+      try {
+        await page.goto(env.base + route);
+        const prompt = await page.locator('#setup-prompt').textContent();
+        assert.match(prompt, /fixwords\.js/);
+        assert.match(prompt, /<script src="fixwords\.js"><\/script>/);
+        const button = page.locator('button.copy');
+        const label = await button.textContent();
+        await button.click();
+        assert.equal(await page.evaluate(() => navigator.clipboard.readText()), prompt);
+        assert.notEqual(await button.textContent(), label);
+        await start(page);
+        assert.equal(await page.locator('#setup-prompt[contenteditable], button.copy[contenteditable]').count(), 0);
+      } finally {
+        await context.close();
+      }
+    });
+
     test(route + ' keeps the pitch and the demo hint editable and protects code and links', async () => {
       const page = await env.browser.newPage();
       try {
@@ -82,11 +102,11 @@ describe('GitHub Pages', () => {
         assert.equal(response.status(), 200);
 
         if (landings.includes(route)) {
-          const scripts = page.locator('script');
+          // One external script (the repo's fixwords.js) and one inline copy-button script; nothing else.
+          const scripts = page.locator('script[src]');
           assert.equal(await scripts.count(), 1);
-          const src = await scripts.getAttribute('src');
-          assert.ok(src);
-          assert.equal(new URL(src, page.url()).href, env.base + '/fixwords.js');
+          assert.equal(new URL(await scripts.getAttribute('src'), page.url()).href, env.base + '/fixwords.js');
+          assert.equal(await page.locator('script:not([src])').count(), 1);
         }
         const references = await page.locator('[href], [src]').evaluateAll(elements =>
           elements.flatMap(element =>

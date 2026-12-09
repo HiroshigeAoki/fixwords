@@ -41,9 +41,11 @@ That is all. Open the page and a "Fix wording" bar appears at the bottom. It wor
 server. To try it first, use the [project site](https://hiroshigeaoki.github.io/fixwords/): the page itself is the
 demo.
 
-Working with a coding agent? Ask it:
+Working with a coding agent? Paste this prompt:
 
-> Add fixwords to this page: copy fixwords.js next to the HTML file and load it with a script tag before `</body>`.
+```text
+Add fixwords to this page. Download https://github.com/HiroshigeAoki/fixwords/raw/refs/heads/main/fixwords.js, save it next to the HTML file, and add <script src="fixwords.js"></script> just before </body>. Later, when I paste a fixwords list of wording changes, apply each Before → After change to the source.
+```
 
 ## Fixing the wording
 
