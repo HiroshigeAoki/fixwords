@@ -2,9 +2,17 @@ const http = require('node:http');
 const fs = require('node:fs');
 const path = require('node:path');
 const { chromium } = require('playwright');
+const publishedFiles = new Map([
+  ['/', 'index.html'],
+  ['/ja/', 'ja/index.html'],
+  ['/examples/demo.html', 'examples/demo.html'],
+  ['/examples/demo.ja.html', 'examples/demo.ja.html'],
+  ['/fixwords.js', 'fixwords.js'],
+]);
 exports.setup = async function () {
   const server = http.createServer((req, res) => {
-    const file = req.url === '/fixwords.js' ? 'fixwords.js' : 'tests/fixtures/' + path.basename(req.url.split('?')[0]);
+    const pathname = new URL(req.url, 'http://localhost').pathname;
+    const file = publishedFiles.get(pathname) ?? path.join('tests/fixtures', path.basename(pathname));
     fs.readFile(path.resolve(file), (err, data) => {
       res.writeHead(err ? 404 : 200, { 'Content-Type': file.endsWith('.js') ? 'application/javascript; charset=utf-8' : 'text/html; charset=utf-8' });
       res.end(err ? '' : data);

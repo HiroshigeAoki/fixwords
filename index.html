@@ -1,0 +1,76 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>fixwords</title>
+  <style>
+    :root { --paper: #fffaf0; --ink: #29251e; --accent: #375445; --sample: #f3ebdc; }
+    body {
+      max-inline-size: 42rem;
+      margin-inline: auto;
+      padding: clamp(1.25rem, 5vw, 3rem);
+      color: var(--ink);
+      background: var(--paper);
+      font: 1rem/1.65 system-ui, sans-serif;
+    }
+    header { display: flex; align-items: baseline; justify-content: space-between; gap: 1rem; }
+    h1 { margin: 0; font-size: clamp(2rem, 1.4rem + 3vw, 3rem); line-height: 1.15; }
+    h2 { margin-block: 0 0.5rem; font-size: 1.25rem; }
+    a { color: var(--accent); text-underline-offset: 0.2em; }
+    a:focus-visible { outline: 2px solid var(--accent); outline-offset: 4px; }
+    .pitch { margin-block: 1rem; font-size: 1.25rem; }
+    .demo {
+      display: inline-block;
+      padding: 0.65rem 1rem;
+      border-radius: 0.4rem;
+      color: white;
+      background: var(--accent);
+      font-weight: 650;
+    }
+    section, footer { margin-block-start: 2rem; }
+    ol { margin-block: 0; padding-inline-start: 1.5rem; }
+    li + li { margin-block-start: 0.35rem; }
+    pre {
+      padding: 1rem;
+      border-radius: 0.4rem;
+      background: var(--sample);
+      white-space: pre-wrap;
+      overflow-wrap: anywhere;
+    }
+    footer { display: flex; flex-wrap: wrap; gap: 0.5rem 1.25rem; }
+  </style>
+</head>
+<body>
+  <header>
+    <h1>fixwords</h1>
+    <a href="ja/" lang="ja" hreflang="ja">日本語</a>
+  </header>
+  <main>
+    <p class="pitch">Let the people you shared a page with fix its wording themselves.</p>
+    <a class="demo" href="examples/demo.html">Try the live demo</a>
+    <section>
+      <h2>How it works</h2>
+      <ol>
+        <li>Put <code>fixwords.js</code> next to your HTML and add <code>&lt;script src="fixwords.js"&gt;&lt;/script&gt;</code> before <code>&lt;/body&gt;</code>.</li>
+        <li>The reader presses <strong>Fix wording</strong>, then taps text to rewrite it.</li>
+        <li>The reader presses <strong>Send your changes</strong> and shares the list in chat or email.</li>
+      </ol>
+    </section>
+    <section>
+      <h2>Sample output</h2>
+      <pre>The little bakery — Wording changes
+
+1. Before: Warm bread for a slower morning.
+   After: Warm bread for a slow morning.
+
+2. (figure) Before: Bake the loaf
+   After: Bake the bread</pre>
+    </section>
+  </main>
+  <footer>
+    <a href="https://github.com/HiroshigeAoki/fixwords">GitHub repository</a>
+    <a href="https://github.com/HiroshigeAoki/fixwords/raw/refs/heads/main/fixwords.js">Download fixwords.js</a>
+  </footer>
+</body>
+</html>
