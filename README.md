@@ -81,8 +81,8 @@ Spring menu draft — Wording changes
    Note: Shorter overall would be fine.
 ```
 
-Edits and comments are kept in that browser (localStorage) until they are reset, so the reader can close the page and come
-back. They are not shared with anyone until the reader sends the list.
+Edits and comments are kept in that browser (localStorage) until they are reset, so you can close the page and come
+back. They are not shared with anyone until the list is sent.
 
 ## Settings (optional)
 
