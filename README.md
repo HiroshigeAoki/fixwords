@@ -37,9 +37,9 @@ Copy [`fixwords.js`](fixwords.js) from this repository, put it next to your HTML
 <script src="fixwords.js"></script>
 ```
 
-That is all. Open the page and a "Fix wording" bar appears at the bottom. To try it first, open
-[`examples/demo.html`](examples/demo.html) from a copy of this repository; it works straight from the file, with
-no server.
+That is all. Open the page and a "Fix wording" bar appears at the bottom. It works straight from the file, with no
+server. To try it first, use the [project site](https://hiroshigeaoki.github.io/fixwords/): the page itself is the
+demo.
 
 Working with a coding agent? Ask it:
 

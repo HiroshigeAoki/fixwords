@@ -9,12 +9,11 @@ const demos = [
   ['/ja/', '✎ 文言を直す'],
 ];
 const landings = demos.map(([route]) => route);
-const offlineExample = '/examples/demo.html';
 const repo = path.resolve(__dirname, '..');
 const allowedHosts = ['github.com', 'hiroshigeaoki.github.io'];
 
-test('the Pages root has both landing pages, the offline example and an empty .nojekyll', () => {
-  for (const route of [...landings, offlineExample]) {
+test('the Pages root has both landing pages and an empty .nojekyll', () => {
+  for (const route of landings) {
     const file = path.join(repo, route.endsWith('/') ? route + 'index.html' : route);
     assert.ok(fs.existsSync(file), file);
   }
@@ -73,7 +72,7 @@ describe('GitHub Pages', () => {
     });
   }
 
-  for (const route of [...landings, offlineExample]) {
+  for (const route of landings) {
     test(route + ' has valid local links and sources', async () => {
       const page = await env.browser.newPage({ javaScriptEnabled: false });
       try {
