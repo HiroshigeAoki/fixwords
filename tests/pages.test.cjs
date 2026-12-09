@@ -21,6 +21,17 @@ test('the Pages root has both landing pages, the offline example and an empty .n
   assert.equal(fs.readFileSync(path.join(repo, '.nojekyll'), 'utf8'), '');
 });
 
+test('each landing page carries a valid fixwords setting with a demo send_to', () => {
+  for (const route of landings) {
+    const html = fs.readFileSync(path.join(repo, route, 'index.html'), 'utf8');
+    const meta = html.match(/<meta name="fixwords" content='([^']*)'>/);
+    assert.ok(meta, route);
+    const config = JSON.parse(meta[1]);
+    assert.equal(config.title, 'fixwords', route);
+    assert.ok(config.send_to.length > 0 && config.send_to.length <= 60, route);
+  }
+});
+
 describe('GitHub Pages', () => {
   let env;
   before(async () => { env = await setup(); });
