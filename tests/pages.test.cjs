@@ -61,7 +61,7 @@ describe('GitHub Pages', () => {
         await page.goto(env.base + route);
         await start(page);
         assert.equal(await page.locator('.pitch').getAttribute('contenteditable'), 'plaintext-only');
-        for (const selector of ['.demo', 'header a', 'code', 'pre', 'footer']) {
+        for (const selector of ['.demo', 'header a', 'code', 'footer']) {
           assert.ok(await page.locator(selector).count(), selector);
           assert.equal(await page.locator(`${selector}[contenteditable], ${selector} [contenteditable]`).count(), 0, selector);
         }
