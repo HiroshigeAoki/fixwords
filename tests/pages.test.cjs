@@ -86,18 +86,23 @@ describe('GitHub Pages', () => {
         for (let i = 0; i < 3; i++) {
           assert.deepEqual(await groups.nth(i).locator('button[role=radio]').allTextContents(), ['OK', 'NG']);
         }
-        await groups.nth(0).locator('button', { hasText: 'OK' }).click();
-        assert.equal(await groups.nth(0).locator('button', { hasText: 'OK' }).getAttribute('aria-checked'), 'true');
+        await groups.nth(0).getByRole('radio', { name: 'OK', exact: true }).click();
+        assert.equal(await groups.nth(0).getByRole('radio', { name: 'OK', exact: true }).getAttribute('aria-checked'), 'true');
         assert.equal(await page.locator('#fixwords-note-input').count(), 0);
-        await groups.nth(1).locator('button', { hasText: 'NG' }).click();
+        await groups.nth(1).getByRole('radio', { name: 'NG', exact: true }).click();
         const reason = page.locator('#fixwords-note-input');
         assert.equal(await reason.isVisible(), true);
         await reason.fill('Too short');
         await page.keyboard.press('Control+Enter');
         assert.equal(await page.evaluate(() => document.body.classList.contains('fixwords-editing')), false);
+        // The demo hint names the send button as it reads on these pages, where verdicts relabel it.
+        const sendLabel = (await page.locator('#fixwords-send').textContent()).replace(/[（(].*$/, '').trim();
+        assert.ok((await page.locator('.demo').textContent()).includes(sendLabel), sendLabel);
         await page.locator('#fixwords-send').click();
         const list = await page.evaluate(() => navigator.clipboard.readText());
-        const expected = route === '/' ? '\nOK: 1\nNG: 2\nUnmarked: 3\n' : '\nOK：1\nNG：2\n未判定：3\n';
+        const expected = route === '/'
+          ? '\nVerdicts (2 of 3)\nOK: first line\nNG: steps\nUnmarked: buttons\n'
+          : '\n判定（3件中 2件）\nOK：最初の一文\nNG：手順\n未判定：ボタン\n';
         assert.ok(list.includes(expected), list);
         assert.match(list, /Too short/);
         assert.deepEqual(errors, []);
