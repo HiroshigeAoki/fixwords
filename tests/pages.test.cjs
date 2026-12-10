@@ -75,6 +75,37 @@ describe('GitHub Pages', () => {
       }
     });
 
+    test(route + ' lets the reader mark the three checks OK or NG, with an optional reason for NG, without editing', async () => {
+      const context = await env.browser.newContext({ permissions: ['clipboard-read', 'clipboard-write'] });
+      const page = await context.newPage();
+      const errors = problems(page);
+      try {
+        await page.goto(env.base + route);
+        const groups = page.locator('.checks .fixwords-marks');
+        assert.equal(await groups.count(), 3);
+        for (let i = 0; i < 3; i++) {
+          assert.deepEqual(await groups.nth(i).locator('button[role=radio]').allTextContents(), ['OK', 'NG']);
+        }
+        await groups.nth(0).locator('button', { hasText: 'OK' }).click();
+        assert.equal(await groups.nth(0).locator('button', { hasText: 'OK' }).getAttribute('aria-checked'), 'true');
+        assert.equal(await page.locator('#fixwords-note-input').count(), 0);
+        await groups.nth(1).locator('button', { hasText: 'NG' }).click();
+        const reason = page.locator('#fixwords-note-input');
+        assert.equal(await reason.isVisible(), true);
+        await reason.fill('Too short');
+        await page.keyboard.press('Control+Enter');
+        assert.equal(await page.evaluate(() => document.body.classList.contains('fixwords-editing')), false);
+        await page.locator('#fixwords-send').click();
+        const list = await page.evaluate(() => navigator.clipboard.readText());
+        const expected = route === '/' ? '\nOK: 1\nNG: 2\nUnmarked: 3\n' : '\nOK：1\nNG：2\n未判定：3\n';
+        assert.ok(list.includes(expected), list);
+        assert.match(list, /Too short/);
+        assert.deepEqual(errors, []);
+      } finally {
+        await context.close();
+      }
+    });
+
     test(route + ' keeps the pitch and the demo hint editable and protects code and links', async () => {
       const page = await env.browser.newPage();
       try {

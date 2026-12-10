@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>fixwords — ページの文言をその場で推敲する</title>
   <meta name="description" content="HTML ページの文言をその場で書き換え、変更の一覧を AI や作った人に渡せるスクリプトです。">
-  <meta name="fixwords" content='{"title":"fixwords","send_to":"デモです。変更の一覧をメモ帳などに貼り付けて確認できます。"}'>
+  <meta name="fixwords" content='{"title":"fixwords","marks":["OK","NG"],"markNote":["NG"],"send_to":"デモです。変更の一覧をメモ帳などに貼り付けて確認できます。"}'>
   <style>
     :root { --paper: #fffaf0; --ink: #29251e; --accent: #375445; --sample: #f3ebdc; }
     body {
@@ -32,6 +32,8 @@
     section, footer { margin-block-start: 2rem; }
     ol { margin-block: 0; padding-inline-start: 1.5rem; }
     li + li { margin-block-start: 0.35rem; }
+    .checks { padding-inline-start: 1.25rem; }
+    .checks li + li { margin-block-start: 0.75rem; }
     pre {
       margin-block: 0.5rem;
       padding: 1rem;
@@ -78,7 +80,16 @@
       <button type="button" class="copy" data-no-edit data-done="コピーしました" data-failed="文字を選んでコピーしてください" hidden>プロンプトをコピー</button>
       <span id="copy-status" class="visually-hidden" role="status" data-no-edit></span>
     </section>
-    <p>コメントや、項目ごとの OK／NG 判定も付けられます。詳しくは <a href="https://github.com/HiroshigeAoki/fixwords/blob/main/README.ja.md" data-no-edit>README</a> を見てください。</p>
+    <section>
+      <h2>人に確認してもらう</h2>
+      <p>ほかの人に見てもらうときは、項目ごとに OK か NG を付けてもらえます。このページで試せます。下の3項目に OK か NG を付けてください。NG を選ぶと理由を書けます（書かなくても構いません）。付けた判定は、送る一覧の先頭に入ります。</p>
+      <ul class="checks">
+        <li data-fixwords-mark="1">見出しを読めば、何のページかわかる</li>
+        <li data-fixwords-mark="2">3つの手順で使い始められる</li>
+        <li data-fixwords-mark="3">ボタンの名前を見れば、押すと何が起きるかわかる</li>
+      </ul>
+      <p>判定はページごとに設定で有効にします。コメントはどの文にも付けられます。詳しくは <a href="https://github.com/HiroshigeAoki/fixwords/blob/main/README.ja.md" data-no-edit>README</a> を見てください。</p>
+    </section>
   </main>
   <footer data-no-edit>
     <a href="https://github.com/HiroshigeAoki/fixwords">GitHub リポジトリ</a>
