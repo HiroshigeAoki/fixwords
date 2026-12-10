@@ -97,7 +97,10 @@ describe('GitHub Pages', () => {
         assert.equal(await page.evaluate(() => document.body.classList.contains('fixwords-editing')), false);
         // The demo hint names the send button as it reads on these pages, where verdicts relabel it.
         const sendLabel = (await page.locator('#fixwords-send').textContent()).replace(/[（(].*$/, '').trim();
-        assert.ok((await page.locator('.demo').textContent()).includes(sendLabel), sendLabel);
+        const quoted = route === '/' ? '“' + sendLabel + '”' : '「' + sendLabel + '」';
+        assert.ok((await page.locator('.demo').textContent()).includes(quoted), quoted);
+        // No other text on the page names the label the bar shows only without verdicts.
+        assert.doesNotMatch(await page.locator('main').textContent(), /Send your changes|直した内容を送る/);
         await page.locator('#fixwords-send').click();
         const list = await page.evaluate(() => navigator.clipboard.readText());
         const expected = route === '/'
