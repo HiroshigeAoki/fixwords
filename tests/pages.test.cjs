@@ -81,6 +81,11 @@ describe('GitHub Pages', () => {
       const errors = problems(page);
       try {
         await page.goto(env.base + route);
+        // The section heading names what the reader does there, in the words its first sentence uses.
+        const heading = await page.locator('section:has(.checks) h2').textContent();
+        const opening = await page.locator('section:has(.checks) p').first().textContent();
+        assert.match(heading, /OK or NG|OK か NG/);
+        assert.ok(opening.includes(route === '/' ? 'mark each item OK or NG' : '項目ごとに OK か NG を付けて'), opening);
         const groups = page.locator('.checks .fixwords-marks');
         assert.equal(await groups.count(), 3);
         for (let i = 0; i < 3; i++) {
