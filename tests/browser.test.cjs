@@ -131,6 +131,34 @@ test('text beside a link is editable on its own and the link stays a link', asyn
   assert.equal(await p.locator('#alone').textContent(), ') as ever.');
   await done(p);
 });
+test('a button or link label being edited takes spaces and runs none of the page\'s click handlers', async () => {
+  const p = await open('en');
+  await p.route('**/labels.html', route => route.fulfill({contentType:'text/html; charset=utf-8', body:
+    '<html lang="en"><head><title>Labels</title></head><body><p>Intro text.</p>' +
+    '<button id="btn" type="button">Copy it</button> <a id="lnk" href="#gone">Read more</a>' +
+    '<script>window.pressed = 0; document.getElementById("btn").addEventListener("click", () => window.pressed++);' +
+    'document.getElementById("lnk").addEventListener("click", () => window.pressed++);</script>' +
+    '<script src="/fixwords.js"></script></body></html>'}));
+  await p.goto(env.base + '/labels.html');
+  await p.locator('#btn').click();
+  assert.equal(await p.evaluate(() => window.pressed), 1);
+  await start(p);
+  assert.equal(await p.locator('#btn').getAttribute('contenteditable'), 'plaintext-only');
+  await p.locator('#btn').click();
+  await p.keyboard.press('End');
+  await p.keyboard.type(' now');
+  assert.equal(await p.locator('#btn').textContent(), 'Copy it now');
+  await p.locator('#lnk').click();
+  await p.keyboard.press('End');
+  await p.keyboard.type(' here');
+  assert.equal(await p.locator('#lnk').textContent(), 'Read more here');
+  assert.equal(await p.evaluate(() => window.pressed), 1);
+  assert.equal(new URL(p.url()).hash, '');
+  await p.getByRole('button', { name: 'Finish editing', exact: true }).click();
+  await p.locator('#btn').click();
+  assert.equal(await p.evaluate(() => window.pressed), 2);
+  await done(p);
+});
 test('language selection: page, configuration and navigator', async () => {
   for (const [html, configured, locale, expected] of [
     ['ja', null, 'en-US', '文言を直す'], ['en',null,'ja-JP','Fix wording'],

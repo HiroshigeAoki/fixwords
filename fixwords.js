@@ -1149,9 +1149,19 @@
     var it = items.filter(function (x) { return x.node === e.target; })[0];
     if (it && !it.svg && document.body.classList.contains("fixwords-editing")) { write(it.node, read(it.node).replace(/\n+$/, "")); persist(); mark(); }
   });
-  // Links and buttons must not fire while their label is being edited.
+  // Links and buttons must not fire while their label is being edited: neither their default action nor the
+  // page's own click handlers, which this capture listener runs before.
+  function editingLabel(target) {
+    return document.body.classList.contains("fixwords-editing") && target.closest && target.closest("[data-fixwords-editable]") && target.closest("a,button");
+  }
   document.addEventListener("click", function (e) {
-    if (document.body.classList.contains("fixwords-editing") && e.target.closest("[data-fixwords-editable]") && e.target.closest("a,button")) e.preventDefault();
+    if (editingLabel(e.target)) { e.preventDefault(); e.stopPropagation(); }
+  }, true);
+  // A button takes Space as a press, so the space is typed by hand.
+  document.addEventListener("keydown", function (e) {
+    if (e.key !== " " || composing(e) || e.ctrlKey || e.metaKey || e.altKey || !editingLabel(e.target) || !e.target.closest("button")) return;
+    e.preventDefault();
+    document.execCommand("insertText", false, " ");
   }, true);
   send.addEventListener("click", function () {
     finishSvg(false, false); finishNote(false, false);
