@@ -1150,16 +1150,20 @@
     if (it && !it.svg && document.body.classList.contains("fixwords-editing")) { write(it.node, read(it.node).replace(/\n+$/, "")); persist(); mark(); }
   });
   // Links and buttons must not fire while their label is being edited: neither their default action nor the
-  // page's own click handlers, which this capture listener runs before.
+  // page's own click handlers, which this capture listener runs before. SVG labels are left to their own
+  // click listener, which opens their input; the click still does not follow the link.
   function editingLabel(target) {
     return document.body.classList.contains("fixwords-editing") && target.closest && target.closest("[data-fixwords-editable]") && target.closest("a,button");
   }
+  function typedLabel(target) { return editingLabel(target) && target.closest("[contenteditable]"); }
   document.addEventListener("click", function (e) {
-    if (editingLabel(e.target)) { e.preventDefault(); e.stopPropagation(); }
+    if (!editingLabel(e.target)) return;
+    e.preventDefault();
+    if (typedLabel(e.target)) e.stopPropagation();
   }, true);
   // A button takes Space as a press, so the space is typed by hand.
   document.addEventListener("keydown", function (e) {
-    if (e.key !== " " || composing(e) || e.ctrlKey || e.metaKey || e.altKey || !editingLabel(e.target) || !e.target.closest("button")) return;
+    if (e.key !== " " || composing(e) || e.ctrlKey || e.metaKey || e.altKey || !typedLabel(e.target) || !e.target.closest("button")) return;
     e.preventDefault();
     document.execCommand("insertText", false, " ");
   }, true);

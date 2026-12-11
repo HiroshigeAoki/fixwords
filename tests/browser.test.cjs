@@ -136,6 +136,7 @@ test('a button or link label being edited takes spaces and runs none of the page
   await p.route('**/labels.html', route => route.fulfill({contentType:'text/html; charset=utf-8', body:
     '<html lang="en"><head><title>Labels</title></head><body><p>Intro text.</p>' +
     '<button id="btn" type="button">Copy it</button> <a id="lnk" href="#gone">Read more</a>' +
+    '<a href="#chart"><svg viewBox="0 0 200 40" width="200"><text id="svgl" x="5" y="25">Chart</text></svg></a>' +
     '<script>window.pressed = 0; document.getElementById("btn").addEventListener("click", () => window.pressed++);' +
     'document.getElementById("lnk").addEventListener("click", () => window.pressed++);</script>' +
     '<script src="/fixwords.js"></script></body></html>'}));
@@ -153,6 +154,11 @@ test('a button or link label being edited takes spaces and runs none of the page
   await p.keyboard.type(' here');
   assert.equal(await p.locator('#lnk').textContent(), 'Read more here');
   assert.equal(await p.evaluate(() => window.pressed), 1);
+  // An SVG label inside a link still opens its own input; only the link stays put.
+  await p.locator('#svgl').click();
+  await p.locator('#fixwords-svg-input').fill('Graph');
+  await p.keyboard.press('Enter');
+  assert.equal(await p.locator('#svgl').textContent(), 'Graph');
   assert.equal(new URL(p.url()).hash, '');
   await p.getByRole('button', { name: 'Finish editing', exact: true }).click();
   await p.locator('#btn').click();
