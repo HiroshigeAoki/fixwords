@@ -66,21 +66,34 @@ describe('GitHub Pages', () => {
         const label = await button.textContent();
         await button.click();
         assert.equal(await page.evaluate(() => navigator.clipboard.readText()), prompt);
-        assert.notEqual(await button.textContent(), label);
-        assert.equal(await page.locator('#copy-status').textContent(), await button.textContent());
-        // The prompt is page text like any other: the reader can reword it, and the button copies it as shown.
+        // The result shows beside the button; the button keeps its label.
+        assert.equal(await button.textContent(), label);
+        assert.match(await page.locator('#copy-status').textContent(), route === '/' ? /^Copied$/ : /^コピーしました$/);
+        assert.equal(await page.locator('#copy-status').isVisible(), true);
+        // The prompt and the button label are page text like any other: the reader can reword both.
         await start(page);
         assert.equal(await page.locator('#setup-prompt').getAttribute('contenteditable'), 'plaintext-only');
-        assert.equal(await page.locator('button.copy[contenteditable], button.copy [contenteditable]').count(), 0);
+        assert.equal(await button.getAttribute('contenteditable'), 'plaintext-only');
         await page.locator('#setup-prompt').click();
         await page.keyboard.press('Control+End');
         await page.keyboard.type(' Keep my CSS.');
         const edited = await page.locator('#setup-prompt').textContent();
         assert.equal(edited, prompt + ' Keep my CSS.');
+        // A click on the label while editing places the caret; it does not copy.
+        await page.evaluate(() => navigator.clipboard.writeText('unchanged'));
+        await button.click();
+        await page.keyboard.press('Control+End');
+        await page.keyboard.type(' now');
+        assert.equal(await button.textContent(), label + ' now');
+        assert.equal(await page.evaluate(() => navigator.clipboard.readText()), 'unchanged');
+        // Out of editing, the button copies the prompt as shown, edits included.
+        await page.getByRole('button', { name: route === '/' ? 'Finish editing' : '直すのを終える', exact: true }).click();
         await button.click();
         assert.equal(await page.evaluate(() => navigator.clipboard.readText()), edited);
         await page.locator('#fixwords-send').click();
-        assert.match(await page.evaluate(() => navigator.clipboard.readText()), /Keep my CSS\./);
+        const list = await page.evaluate(() => navigator.clipboard.readText());
+        assert.match(list, /Keep my CSS\./);
+        assert.ok(list.includes(label + ' now'), list);
       } finally {
         await context.close();
       }
