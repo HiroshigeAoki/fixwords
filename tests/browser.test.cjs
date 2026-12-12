@@ -131,6 +131,51 @@ test('text beside a link is editable on its own and the link stays a link', asyn
   assert.equal(await p.locator('#alone').textContent(), ') as ever.');
   await done(p);
 });
+test('a button or link label being edited takes spaces and runs none of the page\'s click handlers', async () => {
+  const p = await open('en');
+  await p.route('**/labels.html', route => route.fulfill({contentType:'text/html; charset=utf-8', body:
+    '<html lang="en"><head><title>Labels</title></head><body><p>Intro text.</p>' +
+    '<button id="btn" type="button">Copy it</button> <a id="lnk" href="#gone">Read more</a>' +
+    '<a href="#chart"><svg viewBox="0 0 200 40" width="200"><text id="svgl" x="5" y="25">Chart</text></svg></a>' +
+    '<script>window.pressed = 0; document.getElementById("btn").addEventListener("click", () => window.pressed++);' +
+    'document.getElementById("lnk").addEventListener("click", () => window.pressed++);</script>' +
+    '<script src="/fixwords.js"></script></body></html>'}));
+  await p.goto(env.base + '/labels.html');
+  await p.locator('#btn').click();
+  assert.equal(await p.evaluate(() => window.pressed), 1);
+  await start(p);
+  assert.equal(await p.locator('#btn').getAttribute('contenteditable'), 'plaintext-only');
+  await p.locator('#btn').click();
+  await p.keyboard.press('End');
+  await p.keyboard.type(' now');
+  assert.equal(await p.locator('#btn').textContent(), 'Copy it now');
+  await p.locator('#lnk').click();
+  await p.keyboard.press('End');
+  await p.keyboard.type(' here');
+  assert.equal(await p.locator('#lnk').textContent(), 'Read more here');
+  assert.equal(await p.evaluate(() => window.pressed), 1);
+  // Clicking a label that kept focus brings back a toolbar that scrolling dismissed.
+  for (const id of ['#btn', '#lnk']) {
+    await p.locator(id).click();
+    await p.locator('#fixwords-tools').waitFor({state:'visible'});
+    await p.evaluate(() => document.body.dispatchEvent(new Event('scroll')));
+    await p.locator('#fixwords-tools').waitFor({state:'hidden'});
+    assert.equal(await p.evaluate(sel => document.activeElement === document.querySelector(sel), id), true);
+    await p.locator(id).click();
+    await p.locator('#fixwords-tools').waitFor({state:'visible', timeout:3000});
+  }
+  assert.equal(await p.evaluate(() => window.pressed), 1);
+  // An SVG label inside a link still opens its own input; only the link stays put.
+  await p.locator('#svgl').click();
+  await p.locator('#fixwords-svg-input').fill('Graph');
+  await p.keyboard.press('Enter');
+  assert.equal(await p.locator('#svgl').textContent(), 'Graph');
+  assert.equal(new URL(p.url()).hash, '');
+  await p.getByRole('button', { name: 'Finish editing', exact: true }).click();
+  await p.locator('#btn').click();
+  assert.equal(await p.evaluate(() => window.pressed), 2);
+  await done(p);
+});
 test('language selection: page, configuration and navigator', async () => {
   for (const [html, configured, locale, expected] of [
     ['ja', null, 'en-US', '文言を直す'], ['en',null,'ja-JP','Fix wording'],

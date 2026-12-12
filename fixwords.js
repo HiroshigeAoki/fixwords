@@ -1021,12 +1021,13 @@
     if (!toolItem || tools.contains(e.target) || toolNode().contains(e.target)) return;
     hideTools();
   }, true);
-  document.addEventListener("click", function (e) {
+  function reopenTools(e) {
     // A deliberate click also reopens tools when the text already has restored focus.
     if (!editing || noteInput || !panel.hidden) return;
     var it = items.filter(function (x) { return !x.svg && x.node.contains(e.target); })[0];
     if (it) showTools(it);
-  });
+  }
+  document.addEventListener("click", reopenTools);
   document.addEventListener("keydown", function (e) {
     // Tab leaves the text for its toolbar, and comes back through it.
     if (e.key !== "Tab" || e.shiftKey || e.ctrlKey || e.metaKey || e.altKey || composing(e) || !toolItem || tools.hidden) return;
@@ -1220,9 +1221,24 @@
     var it = items.filter(function (x) { return x.node === e.target; })[0];
     if (it && !it.svg && document.body.classList.contains("fixwords-editing")) { write(it.node, read(it.node).replace(/\n+$/, "")); persist(); mark(); }
   });
-  // Links and buttons must not fire while their label is being edited.
+  // Links and buttons must not fire while their label is being edited: neither their default action nor the
+  // page's own click handlers, which this capture listener runs before. SVG labels are left to their own
+  // click listener, which opens their input; the click still does not follow the link.
+  function editingLabel(target) {
+    return document.body.classList.contains("fixwords-editing") && target.closest && target.closest("[data-fixwords-editable]") && target.closest("a,button");
+  }
+  function typedLabel(target) { return editingLabel(target) && target.closest("[contenteditable]"); }
   document.addEventListener("click", function (e) {
-    if (document.body.classList.contains("fixwords-editing") && e.target.closest("[data-fixwords-editable]") && e.target.closest("a,button")) e.preventDefault();
+    if (!editingLabel(e.target)) return;
+    e.preventDefault();
+    // The stopped click no longer reaches the listener that reopens the tools, so call it here.
+    if (typedLabel(e.target)) { e.stopPropagation(); reopenTools(e); }
+  }, true);
+  // A button takes Space as a press, so the space is typed by hand.
+  document.addEventListener("keydown", function (e) {
+    if (e.key !== " " || composing(e) || e.ctrlKey || e.metaKey || e.altKey || !typedLabel(e.target) || !e.target.closest("button")) return;
+    e.preventDefault();
+    document.execCommand("insertText", false, " ");
   }, true);
   send.addEventListener("click", function () {
     finishSvg(false, false); finishNote(false, false);

@@ -1,0 +1,123 @@
+<!doctype html>
+<html lang="ja">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>fixwords — ページの文言をその場で推敲する</title>
+  <meta name="description" content="HTML ページの文言をその場で書き換え、変更の一覧を AI や作った人に渡せるスクリプトです。">
+  <meta name="fixwords" content='{"title":"fixwords","marks":["OK","NG"],"markNote":["NG"],"send_to":"デモです。変更の一覧をメモ帳などに貼り付けて確認できます。"}'>
+  <style>
+    :root { --paper: #fffaf0; --ink: #29251e; --accent: #375445; --sample: #f3ebdc; }
+    body {
+      max-inline-size: 42rem;
+      margin-inline: auto;
+      padding: clamp(1.25rem, 5vw, 3rem);
+      padding-block-end: 14rem;
+      color: var(--ink);
+      background: var(--paper);
+      font: 1rem/1.65 system-ui, sans-serif;
+    }
+    header { display: flex; align-items: baseline; justify-content: space-between; gap: 1rem; }
+    h1 { margin: 0; font-size: clamp(2rem, 1.4rem + 3vw, 3rem); line-height: 1.15; }
+    h2 { margin-block: 0 0.5rem; font-size: 1.25rem; }
+    a { color: var(--accent); text-underline-offset: 0.2em; }
+    a:focus-visible { outline: 2px solid var(--accent); outline-offset: 4px; }
+    .pitch { margin-block: 1rem; font-size: 1.25rem; }
+    .demo {
+      padding: 0.65rem 1rem;
+      border-radius: 0.4rem;
+      border-inline-start: 0.25rem solid var(--accent);
+      background: var(--sample);
+    }
+    section, footer { margin-block-start: 2rem; }
+    ol { margin-block: 0; padding-inline-start: 1.5rem; }
+    li + li { margin-block-start: 0.35rem; }
+    .checks { padding-inline-start: 1.25rem; }
+    .checks li + li { margin-block-start: 0.75rem; }
+    pre {
+      margin-block: 0.5rem;
+      padding: 1rem;
+      border-radius: 0.4rem;
+      background: var(--sample);
+      white-space: pre-wrap;
+      overflow-wrap: anywhere;
+    }
+    .copy {
+      padding: 0.5rem 0.9rem;
+      border: 0;
+      border-radius: 0.4rem;
+      color: white;
+      background: var(--accent);
+      font: inherit;
+      font-weight: 650;
+      cursor: pointer;
+    }
+    .copy:focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; }
+    .copy-status { margin-inline-start: 0.75rem; color: var(--accent); font-weight: 650; }
+    footer { display: flex; flex-wrap: wrap; gap: 0.5rem 1.25rem; }
+  </style>
+</head>
+<body>
+  <header>
+    <h1>fixwords</h1>
+    <a href="../" lang="en" hreflang="en" data-no-edit>English</a>
+  </header>
+  <main>
+    <p class="pitch">ページの文言を読みながらその場で推敲し、直した内容を AI に渡せます。</p>
+    <p class="demo">このページで試せます。下の「文言を直す」を押し、このページの好きな文を選んで書き換え、「結果を送る」を押してください。直した内容はこのブラウザーにだけ残ります。</p>
+    <section>
+      <h2>使い方</h2>
+      <ol>
+        <li><code data-no-edit>fixwords.js</code> を HTML と同じ場所に置き、<code data-no-edit>&lt;/body&gt;</code> の前に <code data-no-edit>&lt;script src="fixwords.js"&gt;&lt;/script&gt;</code> を追加します。</li>
+        <li>「文言を直す」を押し、ページの直したい箇所を選んで書き換えます。</li>
+        <li>下の送るボタンを押し、変更の一覧を AI に貼ります。コードを書かない人に見てもらい、同じ手順で直した一覧をチャットやメールで送ってもらうこともできます。</li>
+      </ol>
+    </section>
+    <section>
+      <h2>AI に入れてもらう</h2>
+      <p>このプロンプトを AI に貼ってください。</p>
+      <pre id="setup-prompt">このページに fixwords を入れてください。https://github.com/HiroshigeAoki/fixwords/raw/refs/heads/main/fixwords.js をダウンロードして HTML と同じ場所に置き、&lt;/body&gt; の直前に &lt;script src="fixwords.js"&gt;&lt;/script&gt; を足してください。このあと fixwords の変更一覧を貼ったら、ソースを直してください。各項目の「元」の文を「新」の文に置き換え（「（図）」の付いた項目は SVG の中の文字です）、コメントはその箇所へのメモとして扱ってください。</pre>
+      <button type="button" class="copy" data-done="コピーしました" data-failed="文字を選んでコピーしてください" hidden>プロンプトをコピー</button>
+      <span id="copy-status" class="copy-status" role="status" data-no-edit></span>
+    </section>
+    <section>
+      <h2>OK か NG を付けてもらう</h2>
+      <p>ほかの人に見てもらうときは、項目ごとに OK か NG を付けてもらえます。このページで試せます。下の3項目それぞれに OK か NG を選んでください。NG を選ぶと理由を書けます（書かなくても構いません）。付けた判定は、送る一覧の先頭に載ります。</p>
+      <ul class="checks">
+        <li data-fixwords-mark="最初の一文">最初の一文で、fixwords で何ができるかわかる</li>
+        <li data-fixwords-mark="手順">3つの手順で使い始められる</li>
+        <li data-fixwords-mark="ボタン">ボタンの名前を見れば、押すと何が起きるかわかる</li>
+      </ul>
+      <p>判定は、ページの設定で有効にします。コメントはどの文にも付けられます。詳しくは <a href="https://github.com/HiroshigeAoki/fixwords/blob/main/README.ja.md" data-no-edit>README</a> を見てください。</p>
+    </section>
+  </main>
+  <footer data-no-edit>
+    <a href="https://github.com/HiroshigeAoki/fixwords">GitHub リポジトリ</a>
+    <a href="https://github.com/HiroshigeAoki/fixwords/raw/refs/heads/main/fixwords.js">fixwords.js をダウンロード</a>
+  </footer>
+  <script>
+    (function () {
+      var button = document.querySelector('.copy');
+      var prompt = document.getElementById('setup-prompt');
+      if (!button || !prompt || !navigator.clipboard) return;
+      var status = document.getElementById('copy-status');
+      var timer;
+      // The result goes beside the button, so the button's own label stays page text that fixwords can reword.
+      function show(text) {
+        status.textContent = text;
+        clearTimeout(timer);
+        timer = setTimeout(function () { status.textContent = ''; }, 2500);
+      }
+      button.hidden = false;
+      button.addEventListener('click', function () {
+        navigator.clipboard.writeText(prompt.textContent).then(function () {
+          show(button.dataset.done);
+        }, function () {
+          show(button.dataset.failed);
+        });
+      });
+    })();
+  </script>
+  <script src="../fixwords.js"></script>
+</body>
+</html>
