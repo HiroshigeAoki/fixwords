@@ -47,7 +47,7 @@ Add a meta tag with JSON. Every key is optional.
 | `genre` | Free text (up to 40 characters) added to the list as a `Type: ...` line. |
 | `lang` | `"en"` or `"ja"`. Default: from the page's `<html lang>`, or the browser language if the page has none. |
 | `marks` | Verdict choices, such as `["OK", "NG"]`: 1 to 6, each up to 12 characters. See below. |
-| `markNote` | The choices that offer a reason box. Default: choices containing `?`. `[]` turns it off. |
+| `markNote` | The choices that offer a reason box. Default: choices containing `?` or `？`. `[]` turns it off. |
 
 ### Verdicts
 
@@ -88,7 +88,7 @@ python3 fixwords.py stats             # fixes per month, and how many repeat
 - `digest.md`: deletions, shortenings and comments by genre. Have an LLM summarize it into a style guide, review the
   result, and point your agent's AGENTS.md or CLAUDE.md at it.
 
-Run these commands one at a time: simultaneous writes can lose updates. Documents are told apart by title.
+`log --help` shows how to set the genre, title and received time. Run these commands one at a time: simultaneous writes can lose updates. Documents are told apart by title.
 
 ## Limits
 

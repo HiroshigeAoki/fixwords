@@ -1021,12 +1021,13 @@
     if (!toolItem || tools.contains(e.target) || toolNode().contains(e.target)) return;
     hideTools();
   }, true);
-  document.addEventListener("click", function (e) {
+  function reopenTools(e) {
     // A deliberate click also reopens tools when the text already has restored focus.
     if (!editing || noteInput || !panel.hidden) return;
     var it = items.filter(function (x) { return !x.svg && x.node.contains(e.target); })[0];
     if (it) showTools(it);
-  });
+  }
+  document.addEventListener("click", reopenTools);
   document.addEventListener("keydown", function (e) {
     // Tab leaves the text for its toolbar, and comes back through it.
     if (e.key !== "Tab" || e.shiftKey || e.ctrlKey || e.metaKey || e.altKey || composing(e) || !toolItem || tools.hidden) return;
@@ -1230,7 +1231,8 @@
   document.addEventListener("click", function (e) {
     if (!editingLabel(e.target)) return;
     e.preventDefault();
-    if (typedLabel(e.target)) e.stopPropagation();
+    // The stopped click no longer reaches the listener that reopens the tools, so call it here.
+    if (typedLabel(e.target)) { e.stopPropagation(); reopenTools(e); }
   }, true);
   // A button takes Space as a press, so the space is typed by hand.
   document.addEventListener("keydown", function (e) {

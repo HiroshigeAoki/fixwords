@@ -154,6 +154,17 @@ test('a button or link label being edited takes spaces and runs none of the page
   await p.keyboard.type(' here');
   assert.equal(await p.locator('#lnk').textContent(), 'Read more here');
   assert.equal(await p.evaluate(() => window.pressed), 1);
+  // Clicking a label that kept focus brings back a toolbar that scrolling dismissed.
+  for (const id of ['#btn', '#lnk']) {
+    await p.locator(id).click();
+    await p.locator('#fixwords-tools').waitFor({state:'visible'});
+    await p.evaluate(() => document.body.dispatchEvent(new Event('scroll')));
+    await p.locator('#fixwords-tools').waitFor({state:'hidden'});
+    assert.equal(await p.evaluate(sel => document.activeElement === document.querySelector(sel), id), true);
+    await p.locator(id).click();
+    await p.locator('#fixwords-tools').waitFor({state:'visible', timeout:3000});
+  }
+  assert.equal(await p.evaluate(() => window.pressed), 1);
   // An SVG label inside a link still opens its own input; only the link stays put.
   await p.locator('#svgl').click();
   await p.locator('#fixwords-svg-input').fill('Graph');
