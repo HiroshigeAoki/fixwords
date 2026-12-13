@@ -146,7 +146,7 @@ python3 fixwords.py inject site/ --check     # write nothing; exit 1 if a page w
 python3 fixwords.py hash                     # the hash, if your CSP is sent as an HTTP header
 ```
 
-A page that changes while `--in-place` runs is left as is, and inject exits with code 2; run it again.
+If a page is saved while `--in-place` runs, inject leaves that page as is and exits with code 2; run it again. The check runs just before each page is replaced, so a save in that last instant can still be lost.
 
 `--script FILE` uses another copy of the script; the default is the `fixwords.js` next to `fixwords.py`.
 

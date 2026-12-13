@@ -110,6 +110,27 @@ class InjectorTest(unittest.TestCase):
                 self.assertEqual(untouched.read_bytes(), originals[untouched])
                 self.assertEqual(list(self.root.glob('.fixwords-*')), [])
 
+    def test_in_place_refuses_edit_between_replacements(self):
+        other = self.root / 'other.html'
+        other.write_bytes(b'Other')
+        editor_bytes = b'edited by someone else'
+        real_replace = fixwords.os.replace
+
+        def replace(source, target):
+            real_replace(source, target)
+            if Path(target) == self.page:
+                other.write_bytes(editor_bytes)
+
+        err = io.StringIO()
+        with mock.patch.object(fixwords.os, 'replace', side_effect=replace), \
+                contextlib.redirect_stdout(io.StringIO()), contextlib.redirect_stderr(err):
+            rc = fixwords.main(['inject', str(self.page), str(other), '--in-place', '--script', str(self.js)])
+        self.assertEqual(rc, 2, err.getvalue())
+        self.assertIn(f'{other}: changed while inject ran; pages before it were already replaced', err.getvalue())
+        self.assertEqual(other.read_bytes(), editor_bytes)
+        self.assertIn(b'data-fixwords', self.page.read_bytes())
+        self.assertEqual(list(self.root.glob('.fixwords-*')), [])
+
     def test_new_outputs_keep_source_mode(self):
         self.page.chmod(0o644)
         out = self.root / 'out.html'
