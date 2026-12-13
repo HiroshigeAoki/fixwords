@@ -684,7 +684,10 @@ def main(argv=None):
                 result = data
                 status = 'unchanged'
                 if not directory or path.suffix.lower() in ('.html', '.htm'):
-                    text = read_utf8(path)
+                    try:
+                        text = data.decode('utf-8')
+                    except UnicodeError as error:
+                        raise ValueError(f'cannot read UTF-8 file {path}: {error}') from error
                     try:
                         if directory and not args.all and not Document(text).tagged:
                             status = 'skipped (no fixwords meta tag)'
@@ -697,14 +700,14 @@ def main(argv=None):
                         changed = True
                 messages.append(f'{path}: {status}')
                 if target != path or result != data:
-                    writes[target] = (result, path, root)
+                    writes[target] = (result, path, root, data if target == path else None)
         if not args.check:
             for directory in sorted(directories):
                 directory.mkdir(parents=True, exist_ok=True)
             # Stage every result before replacing any file.
             staged = []
             try:
-                for target, (data, source, root) in writes.items():
+                for target, (data, source, root, _) in writes.items():
                     refuse_symlink(target, root)
                     target.parent.mkdir(parents=True, exist_ok=True)
                     with tempfile.NamedTemporaryFile(dir=target.parent, prefix='.fixwords-', delete=False) as temp:
@@ -712,8 +715,15 @@ def main(argv=None):
                         temp.write(data)
                     # A new output takes the mode of the file it came from, not the temp file's 0600; setuid, setgid and sticky bits are dropped.
                     os.chmod(temp.name, (target if target.exists() else source).stat().st_mode & 0o777)
+                # A page saved by someone else since it was read must not be overwritten.
+                for target, (_, _, _, read) in writes.items():
+                    if read is not None and target.read_bytes() != read:
+                        raise ValueError(f'{target}: changed while inject ran; nothing was replaced, run it again')
                 for temporary, target, root in staged:
                     refuse_symlink(target, root)
+                    read = writes[target][3]
+                    if read is not None and target.read_bytes() != read:
+                        raise ValueError(f'{target}: changed while inject ran; pages before it were already replaced, run it again')
                     os.replace(temporary, target)
             finally:
                 for temporary, _, _ in staged:
