@@ -140,6 +140,8 @@ python3 fixwords.py inject site/ --check     # 何も書かずに確認。変わ
 python3 fixwords.py hash                     # CSP を HTTP ヘッダーで送っている場合に足すハッシュ
 ```
 
+`--in-place` の実行中に変わったページはそのまま残し、終了コード 2 で終わります。もう一度実行してください。
+
 `--script FILE` で別の場所のスクリプトを使えます。省くと `fixwords.py` と同じ場所の `fixwords.js` を使います。
 
 スクリプトは自分用の `<style>` を足します。インラインのスタイルを禁止している CSP では、バーの見た目が崩れます。

@@ -1,7 +1,9 @@
 import base64
+import contextlib
 import hashlib
 import html
 import importlib.util
+import io
 from pathlib import Path
 import subprocess
 import sys
@@ -76,6 +78,37 @@ class InjectorTest(unittest.TestCase):
         self.assertEqual(self.page.read_bytes(), before)
         self.assertEqual(other.read_bytes(), b'Other')
         self.assertEqual(list(self.root.glob('.fixwords-*')), [])
+
+    def test_in_place_refuses_edit_during_staging(self):
+        other = self.root / 'other.html'
+        for edited_name in ('page', 'other'):
+            with self.subTest(edited=edited_name):
+                self.page.write_bytes(b'<body>Sample\r\n</BODY>')
+                other.write_bytes(b'Other')
+                edited = self.page if edited_name == 'page' else other
+                editor_bytes = b'edited by someone else'
+                originals = {self.page: self.page.read_bytes(), other: other.read_bytes()}
+                real_temp = fixwords.tempfile.NamedTemporaryFile
+                calls = 0
+
+                def stage(**kwargs):
+                    nonlocal calls
+                    calls += 1
+                    if calls == 2:
+                        edited.write_bytes(editor_bytes)
+                    return real_temp(**kwargs)
+
+                out, err = io.StringIO(), io.StringIO()
+                with mock.patch.object(fixwords.tempfile, 'NamedTemporaryFile', side_effect=stage), \
+                        contextlib.redirect_stdout(out), contextlib.redirect_stderr(err):
+                    rc = fixwords.main(['inject', str(self.page), str(other), '--in-place', '--script', str(self.js)])
+                self.assertEqual(rc, 2, err.getvalue())
+                self.assertIn(str(edited), err.getvalue())
+                self.assertNotIn('injected', out.getvalue())
+                self.assertEqual(edited.read_bytes(), editor_bytes)
+                untouched = other if edited is self.page else self.page
+                self.assertEqual(untouched.read_bytes(), originals[untouched])
+                self.assertEqual(list(self.root.glob('.fixwords-*')), [])
 
     def test_new_outputs_keep_source_mode(self):
         self.page.chmod(0o644)
