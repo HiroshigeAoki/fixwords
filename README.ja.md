@@ -66,6 +66,8 @@ python3 fixwords.py inject page.html -o page-with-fixwords.html
 python3 fixwords.py hash     # CSP を HTTP ヘッダーで送っている場合に足すハッシュ
 ```
 
+`--in-place` の実行中に変わったページはそのまま残し、終了コード 2 で終わります。もう一度実行してください。
+
 フォルダーの処理、上書き、確認だけの実行は `inject --help` を見てください。インラインのスタイルを禁止している
 CSP では、バーの見た目が崩れます。
 

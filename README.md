@@ -67,6 +67,8 @@ python3 fixwords.py inject page.html -o page-with-fixwords.html
 python3 fixwords.py hash     # the hash, if your CSP is sent as an HTTP header
 ```
 
+A page that changes while `--in-place` runs is left as is, and inject exits with code 2; run it again.
+
 `inject --help` lists the options for folders, in-place edits and checks. A policy that forbids inline styles leaves
 the bar unstyled.
 
