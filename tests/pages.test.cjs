@@ -148,7 +148,8 @@ describe('GitHub Pages', () => {
       try {
         await page.goto(env.base + route);
         await start(page);
-        for (const selector of ['.pitch', '.demo']) {
+        assert.match(await page.locator('.lede').textContent(), /^(Rewrites and comments go into one list\.|書き換えとコメントを1つの一覧にまとめて渡せます。)/);
+        for (const selector of ['.pitch', '.lede', '.demo']) {
           assert.equal(await page.locator(selector).getAttribute('contenteditable'), 'plaintext-only', selector);
         }
         for (const selector of ['header a', 'code', 'footer']) {

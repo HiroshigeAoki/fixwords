@@ -9,6 +9,7 @@ prompt you can paste into your AI agent.
 
 - Rewrite text in place on any static HTML page, press one button, and paste the list of changes into your agent.
   Colleagues who do not write code can do the same and send you the list.
+- Rewrites and comments go into one list. The people who edit need no extension and no account.
 - One script file, no dependencies, no build step, no server. The script sends nothing anywhere.
 - English and Japanese interface, chosen from the page's language.
 
