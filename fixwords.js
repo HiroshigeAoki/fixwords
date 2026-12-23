@@ -324,7 +324,8 @@
       if (markIds.indexOf(id) < 0) markIds.push(id);
       if (markTap) {
         var stamp = button("", node);
-        stamp.className = "fixwords-stamp";
+        // A card that clips its overflow would cut a label sitting on its border.
+        stamp.className = "fixwords-stamp" + (getComputedStyle(node).overflowY === "visible" ? "" : " fixwords-inside");
         stamp.setAttribute("data-no-edit", "");
         markItems.push({ id: id, node: node, stamp: stamp });
         return;
@@ -623,7 +624,8 @@
     "@media print{.fixwords-deleted-tag{display:none!important}}";
   if (markTap) css.textContent +=
     ":where([data-fixwords-mark]){position:relative;cursor:pointer}" +
-    ".fixwords-stamp{position:absolute;right:6px;top:0;transform:translateY(-50%);box-sizing:border-box;min-width:30px;min-height:30px;max-width:95%;overflow-wrap:anywhere;border-radius:999px;border:2px solid #646b74;background:white;color:#191d22;font:600 14px/1.3 sans-serif;padding:3px 7px;cursor:pointer;touch-action:manipulation}" +
+    ".fixwords-stamp{display:block!important;float:none!important;position:absolute!important;right:6px!important;left:auto!important;top:0!important;bottom:auto!important;width:auto!important;height:auto!important;margin:0!important;transform:translateY(-50%);box-sizing:border-box;min-width:30px;min-height:30px;max-width:95%;overflow-wrap:anywhere;border-radius:999px;border:2px solid #646b74;background:white;color:#191d22;font:600 14px/1.3 sans-serif;padding:3px 7px;cursor:pointer;touch-action:manipulation}" +
+    ".fixwords-stamp.fixwords-inside{top:6px!important;transform:none}" +
     ".fixwords-marked{outline:4px solid var(--fixwords-color);box-shadow:inset 0 0 0 100vmax color-mix(in srgb,var(--fixwords-color) 12%,transparent)}" +
     ".fixwords-marked>.fixwords-stamp,#fixwords-dock [aria-checked=true]{color:white;background:var(--fixwords-color);border-color:var(--fixwords-color)}" +
     ".fixwords-selected{outline:3px dashed currentColor;outline-offset:5px}.fixwords-selected.fixwords-marked{outline:3px dashed currentColor;outline-offset:6px;box-shadow:0 0 0 4px var(--fixwords-color),inset 0 0 0 100vmax color-mix(in srgb,var(--fixwords-color) 12%,transparent)}" +
@@ -631,7 +633,7 @@
     "#fixwords-dock{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px;overflow-wrap:anywhere;font-size:14px}" +
     "#fixwords-dock-label,#fixwords-choices{grid-column:1/-1}#fixwords-dock-label{color:var(--muted)}" +
     "#fixwords-choices{display:grid;grid-template-columns:repeat(auto-fit,minmax(90px,1fr));gap:6px;grid-auto-rows:1fr}" +
-    "#fixwords-dock button{border:1px solid var(--muted);padding:4px;line-height:1.2;white-space:normal;overflow-wrap:anywhere}" +
+    "#fixwords-dock button{width:auto;margin:0;border:1px solid var(--muted);padding:4px;line-height:1.2;white-space:normal;overflow-wrap:anywhere}" +
     "#fixwords-dock button[aria-checked=true]{border-color:var(--fixwords-color)}#fixwords-dock button[hidden]+button:last-child{grid-column:1/-1}" +
     "@media(max-width:600px){#fixwords-choices{grid-template-columns:repeat(2,minmax(0,1fr))}}";
   document.head.appendChild(css);
@@ -666,21 +668,30 @@
     dockLabel.textContent = t("verdictFor", { id: selected.id });
     radios.forEach(function (b, i) { b.setAttribute("aria-checked", String(marks[selected.id] === choices[i])); });
     var first = cardTexts()[0];
-    fixCard.hidden = commentCard.hidden = !first;
+    // Deleting the card's last text while editing must not take away the button that ends the edit.
+    fixCard.hidden = !first && !editing; commentCard.hidden = !first;
     fixCard.textContent = t(editing ? "stop" : "startIdle");
     commentCard.textContent = t(first && first.note ? "commentEdit" : reasonChoice() ? "reason" : "comment");
-    nextCard.textContent = t(selected === markItems[markItems.length - 1] ? "done" : "next");
+    nextCard.textContent = t(following() ? "next" : "done");
   }
-  function selectCard(card) {
+  function shown(node) {
+    return node.checkVisibility ? node.checkVisibility({ visibilityProperty: true }) : node.getClientRects().length > 0;
+  }
+  function following() {
+    return markItems.slice(markItems.indexOf(selected) + 1).filter(function (m) { return shown(m.node); })[0] || null;
+  }
+  // A tap only lifts the card clear of the bar; Next (reveal) also brings a card that is off screen into view.
+  function selectCard(card, reveal) {
     if (editing || noteInput) setEditing(false);
     selected = card;
     closed = tucked = false;
     paintMarks(); hideSheet(); persist(); placePins();
     if (!card) return;
-    var rect = card.node.getBoundingClientRect(), floor = window.innerHeight - bar.offsetHeight - 14;
-    if (rect.top < 20 || rect.bottom > floor) {
-      window.scrollBy({ top: Math.min(rect.top - 20, rect.bottom - floor), behavior: "instant" });
-    }
+    if (reveal) card.node.scrollIntoView({ block: "nearest", behavior: "instant" });
+    var rect = card.node.getBoundingClientRect(), over = bar.getBoundingClientRect(), move = 0;
+    if (rect.right > over.left && rect.bottom > over.top - 14) move = Math.max(0, Math.min(rect.top - 20, rect.bottom - over.top + 14));
+    if (reveal && rect.top < 20) move = rect.top - 20;
+    if (move) window.scrollBy({ top: move, behavior: "instant" });
   }
   function pickChoice(i) {
     var choice = choices[i];
@@ -710,7 +721,10 @@
     commentCard.addEventListener("click", function () {
       openNote({ item: cardTexts()[0], choice: reasonChoice(), returnFocus: commentCard });
     });
-    nextCard.addEventListener("click", function () { selectCard(markItems[markItems.indexOf(selected) + 1] || null); });
+    nextCard.addEventListener("click", function () {
+      selectCard(following(), true);
+      if (!selected) (start.hidden ? send : start).focus({ preventScroll: true });
+    });
     document.addEventListener("click", function (e) {
       var target = e.target, node = target.closest("[data-fixwords-mark]");
       if (!node || e.defaultPrevented) return;
@@ -727,7 +741,7 @@
     document.addEventListener("keydown", function (e) {
       if (!selected || e.defaultPrevented || composing(e) || e.ctrlKey || e.metaKey || e.altKey ||
           e.target.isContentEditable || e.target.closest("input,textarea,select") ||
-          !(bar.contains(e.target) || selected.node.contains(e.target))) return;
+          !(bar.contains(e.target) || e.target.closest("[data-fixwords-mark]") === selected.node)) return;
       if (e.key === "Escape") {
         e.preventDefault();
         var stamp = selected.stamp;
@@ -792,7 +806,8 @@
     var open = !closed && (editing || selected || total() > 0);
     // A tucked bar keeps its last room, so the text being edited does not jump.
     if (!bar.hidden && panel.hidden) room = bar.offsetHeight;
-    if (phone && open && panel.hidden) {
+    // With a card selected, wide screens need the room too: the bar covers the corner the last card may sit in.
+    if ((phone || selected) && open && panel.hidden) {
       if (!spacer.parentNode) document.body.appendChild(spacer);
       spacer.style.height = room + "px";
     } else if (spacer.parentNode) spacer.parentNode.removeChild(spacer);

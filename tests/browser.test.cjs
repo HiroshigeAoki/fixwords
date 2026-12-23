@@ -1830,4 +1830,88 @@ test('markTap phone navigation keeps cards above the bar through Done', async ()
   assert.ok(await p.locator('#fixwords-send').isVisible());
   await done(p);
 });
+// Rewrites the bakery page before fixwords starts.
+async function openCards(body, opts = {}) {
+  return open('marks-tap', opts, new Function(`document.addEventListener('DOMContentLoaded', () => {
+    document.querySelectorAll('article').forEach(a => a.remove());
+    document.body.insertAdjacentHTML('afterbegin', ${JSON.stringify(body)});
+  })`));
+}
+const tag = (id, style = '', inner = `<p>${id} $2</p>`) => `<article data-fixwords-mark="${id}" style="${style}">${inner}</article>`;
+test('markTap: a tap never scrolls a card whose lower edge is already clear of the bar', async () => {
+  const p = await openCards('<div style="height:900px"></div>' + tag('Tall', 'height:1800px') + tag('Low') + '<div style="height:900px"></div>', { viewport: { width: 390, height: 844 } });
+  await p.evaluate(() => scrollTo(0, 1500));
+  await p.mouse.click(100, 300);
+  assert.ok(await p.locator('#fixwords-dock').isVisible());
+  assert.equal(await p.evaluate(() => scrollY), 1500);
+  await p.mouse.click(100, 300);
+  await p.evaluate(() => { const r = document.querySelectorAll('article')[1].getBoundingClientRect(); scrollBy({ top: r.top + 40, behavior: 'instant' }); });
+  const y = await p.evaluate(() => scrollY);
+  await p.mouse.click(100, 40);
+  assert.ok(await p.locator('#fixwords-dock').isVisible());
+  assert.equal(await p.evaluate(() => scrollY), y);
+  await done(p);
+});
+test('markTap: Next keeps the last card clear of the bar above phone width', async () => {
+  const p = await openCards(['A', 'B', 'C', 'D', 'E', 'F'].map(id => tag(id)).join(''), { viewport: { width: 844, height: 390 } });
+  await p.locator('article').first().click();
+  for (let i = 0; i < 5; i++) await p.getByText('Next', { exact: true }).click();
+  const [stamp, bar] = [await p.locator('.fixwords-stamp').last().boundingBox(), await p.locator('#fixwords-bar').boundingBox()];
+  assert.ok(stamp.y >= 0 && stamp.y + stamp.height <= bar.y, JSON.stringify([stamp, bar]));
+  await done(p);
+});
+test('markTap: Next skips cards that are not shown and ends on the last shown one', async () => {
+  const p = await openCards(tag('A') + tag('B', 'display:none') + `<details><summary>More</summary>${tag('C')}</details>` + tag('D') + tag('E', 'display:none'));
+  await p.locator('article').first().click();
+  await p.getByText('Next', { exact: true }).click();
+  assert.equal(await p.locator('#fixwords-dock-label').innerText(), 'Verdict for D');
+  await p.getByRole('radio').first().click();
+  await p.getByText('Done', { exact: true }).press('Enter');
+  assert.equal(await p.locator('#fixwords-dock').isVisible(), false);
+  assert.equal(await p.locator(':focus').getAttribute('id'), 'fixwords-send');
+  await done(p);
+});
+test('markTap: Next reveals a card inside a scrolling container', async () => {
+  const p = await openCards(`<div style="height:400px;overflow:auto">${['A', 'B', 'C', 'D', 'E'].map(id => tag(id)).join('')}</div>`, { viewport: { width: 390, height: 844 } });
+  await p.locator('article').first().click();
+  for (let i = 1; i < 5; i++) {
+    await p.getByText('Next', { exact: true }).click();
+    const [box, c] = [await p.locator('.fixwords-stamp').nth(i).boundingBox(), await p.locator('div').first().boundingBox()];
+    assert.ok(box.y >= c.y && box.y + box.height <= c.y + c.height + 1, JSON.stringify([i, box, c]));
+  }
+  await done(p);
+});
+test('markTap: page button and spacing rules do not reshape the stamp, and a clipping card keeps it whole', async () => {
+  const p = await openCards('<style>#x article button{display:block;width:100%;height:80px;margin:12px 0;float:left}#x article>*+*{margin-top:40px}</style><div id="x">' + tag('A') + tag('B', 'overflow:hidden') + '</div>');
+  const [stamp, card] = [await p.locator('.fixwords-stamp').first().boundingBox(), await p.locator('article').first().boundingBox()];
+  assert.ok(stamp.width < 60 && stamp.height < 60, JSON.stringify(stamp));
+  assert.ok(Math.abs(stamp.y + stamp.height / 2 - card.y) < 3, JSON.stringify([stamp, card]));
+  const [inside, clip] = [await p.locator('.fixwords-stamp').last().boundingBox(), await p.locator('article').last().boundingBox()];
+  assert.ok(inside.y >= clip.y, JSON.stringify([inside, clip]));
+  await done(p);
+});
+test('markTap: keys on a nested card leave the outer verdict alone; Escape while typing keeps the edit going', async () => {
+  const p = await openCards(tag('Outer', '', '<p>Tray</p>' + tag('Inner')));
+  await p.locator('article p').first().click();
+  assert.equal(await p.locator('#fixwords-dock-label').innerText(), 'Verdict for Outer');
+  await p.locator('[data-fixwords-mark=Inner] > .fixwords-stamp').focus();
+  await p.keyboard.press('1');
+  assert.equal(await storedMarks(p), undefined);
+  await p.locator('#fixwords-dock').getByText('✎ Fix wording').click();
+  assert.equal(await p.locator('[contenteditable]').count(), 1);
+  await p.keyboard.press('1'); await p.keyboard.press('Escape');
+  assert.equal(await storedMarks(p), undefined);
+  assert.equal(await p.locator('[contenteditable]').count(), 1);
+  assert.ok(await p.locator('#fixwords-dock').isVisible());
+  await done(p);
+});
+test('markTap: the edit can still be finished after the card is marked for deletion', async () => {
+  const p = await openCards(`<ul><li data-fixwords-mark="A">Rye $3</li><li data-fixwords-mark="B">Oat $4</li></ul>`);
+  await p.locator('li').first().click();
+  await p.locator('#fixwords-dock').getByText('✎ Fix wording').click();
+  await p.click('#fixwords-delete');
+  await p.locator('#fixwords-dock').getByText('Finish editing').click();
+  assert.equal(await p.locator('body.fixwords-editing').count(), 0);
+  await done(p);
+});
 });
