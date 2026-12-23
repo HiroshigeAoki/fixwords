@@ -312,6 +312,24 @@ class LearnTest(unittest.TestCase):
         only = fw.parse_report('庭 文言の直し\n\n判定（2件中 1件）\n〇：a1\n未判定：a2')
         self.assertEqual(only, [])
 
+    def test_heading_with_closing_quote(self):
+        # Use the script's own translations so report wording cannot silently drift.
+        source = (ROOT / 'fixwords.js').read_text()
+        strings = json.JSONDecoder().raw_decode(source.split('var STRINGS = ', 1)[1])[0]
+        for lang in ('ja', 'en'):
+            t = strings[lang]
+            for heading in ('About 「tea」 and “cake”', '「tea」', '“cake”'):
+                hint = t['occurrence'].format(index=1, total=2, heading=t['heading'].format(heading=heading))
+                quoted = 'x' + t['occurrence'].format(index=3, total=4, heading=t['heading'].format(heading='Old')) + 'y'
+                with self.subTest(lang=lang, heading=heading):
+                    rows = fw.parse_report('\n'.join([
+                        t['reportTitle'].format(title='Garden'), '',
+                        '1. ' + t['before'] + hint + t['separator'] + quoted, t['after'].format(text='New'), '',
+                        '2. ' + t['commentOn'].format(text=quoted) + hint, t['noteLine'].format(text='Why'), '',
+                        '3. ' + t['deleteLine'] + hint + t['separator'] + 'Gone']))
+                    self.assertEqual([(r['occurrence'], r['heading']) for r in rows], [([1, 2], heading)] * 2)
+                    self.assertEqual((rows[0]['before'], rows[1]['target']), (quoted, quoted))
+
     def test_title_without_space(self):
         rows = fw.parse_report('架空レポート文言の直し\n\n1. 元：出来る\n   新：できる')
         self.assertEqual(rows[0]['doc'], '架空レポート')
