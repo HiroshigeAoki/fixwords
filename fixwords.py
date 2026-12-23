@@ -214,16 +214,16 @@ def write_rows(name, rows):
     write_data(name, ''.join(json.dumps(row, ensure_ascii=False) + '\n' for row in rows))
 
 
-JA_HINT = r'（(\d+)か所目／全(\d+)か所(?:・見出し「([^」]*)」の下)?）'
-EN_HINT = r' \(occurrence (\d+) of (\d+)(?:; under “([^”]*)”)?\)'
+JA_HINT = r'（(\d+)か所目／全(\d+)か所(?:・見出し「(.*?)」の下)?）'
+EN_HINT = r' \(occurrence (\d+) of (\d+)(?:; under “(.*?)”)?\)'
 
 
 def occurrence_hint(label):
-    patterns = [JA_HINT + '$', EN_HINT + '$']
-    for pattern in patterns:
-        match = re.search(pattern, label)
+    for hint in (JA_HINT, EN_HINT):
+        # The greedy prefix finds the last hint; a comment's target may quote another one.
+        match = re.match('(.*)' + hint + '$', label)
         if match:
-            return label[:match.start()], [int(match[1]), int(match[2])], match[3] or ''
+            return match[1], [int(match[2]), int(match[3])], match[4] or ''
     return label, None, ''
 
 
