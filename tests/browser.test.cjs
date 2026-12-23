@@ -1912,6 +1912,22 @@ test('markTap: the edit can still be finished after the card is marked for delet
   await p.click('#fixwords-delete');
   await p.locator('#fixwords-dock').getByText('Finish editing').click();
   assert.equal(await p.locator('body.fixwords-editing').count(), 0);
+  assert.equal(await p.locator(':focus').innerText(), 'Next');
+  await done(p);
+});
+test('markTap: page hover and press effects do not move the stamp away from the pointer', async () => {
+  const p = await openCards('<style>#x button:hover{transform:translateY(-2px)}#x button:active{transform:scale(.97)}</style><div id="x">' + tag('A') + '</div>');
+  const box = await p.locator('.fixwords-stamp').boundingBox();
+  await p.mouse.click(box.x + box.width / 2, box.y + 5);
+  assert.ok(await p.locator('#fixwords-dock').isVisible());
+  await done(p);
+});
+test('markTap: a wide page without margins still lifts the last card clear of the bar', async () => {
+  const p = await openCards('<style>body{margin:0}article:last-of-type{margin-bottom:0!important}</style>' + ['A', 'B', 'C', 'D', 'E', 'F'].map(id => tag(id)).join(''), { viewport: { width: 1000, height: 700 } });
+  await p.locator('article').first().click();
+  for (let i = 0; i < 5; i++) await p.getByText('Next', { exact: true }).click();
+  const [card, bar] = [await p.locator('article').last().boundingBox(), await p.locator('#fixwords-bar').boundingBox()];
+  assert.ok(card.y + card.height <= bar.y, JSON.stringify([card, bar]));
   await done(p);
 });
 });

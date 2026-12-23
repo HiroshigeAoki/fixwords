@@ -624,8 +624,8 @@
     "@media print{.fixwords-deleted-tag{display:none!important}}";
   if (markTap) css.textContent +=
     ":where([data-fixwords-mark]){position:relative;cursor:pointer}" +
-    ".fixwords-stamp{display:block!important;float:none!important;position:absolute!important;right:6px!important;left:auto!important;top:0!important;bottom:auto!important;width:auto!important;height:auto!important;margin:0!important;transform:translateY(-50%);box-sizing:border-box;min-width:30px;min-height:30px;max-width:95%;overflow-wrap:anywhere;border-radius:999px;border:2px solid #646b74;background:white;color:#191d22;font:600 14px/1.3 sans-serif;padding:3px 7px;cursor:pointer;touch-action:manipulation}" +
-    ".fixwords-stamp.fixwords-inside{top:6px!important;transform:none}" +
+    ".fixwords-stamp{display:block!important;float:none!important;position:absolute!important;right:6px!important;left:auto!important;top:0!important;bottom:auto!important;width:auto!important;height:auto!important;margin:0!important;transform:translateY(-50%)!important;box-sizing:border-box;min-width:30px;min-height:30px;max-width:95%;overflow-wrap:anywhere;border-radius:999px;border:2px solid #646b74;background:white;color:#191d22;font:600 14px/1.3 sans-serif;padding:3px 7px;cursor:pointer;touch-action:manipulation}" +
+    ".fixwords-stamp.fixwords-inside{top:6px!important;transform:none!important}" +
     ".fixwords-marked{outline:4px solid var(--fixwords-color);box-shadow:inset 0 0 0 100vmax color-mix(in srgb,var(--fixwords-color) 12%,transparent)}" +
     ".fixwords-marked>.fixwords-stamp,#fixwords-dock [aria-checked=true]{color:white;background:var(--fixwords-color);border-color:var(--fixwords-color)}" +
     ".fixwords-selected{outline:3px dashed currentColor;outline-offset:5px}.fixwords-selected.fixwords-marked{outline:3px dashed currentColor;outline-offset:6px;box-shadow:0 0 0 4px var(--fixwords-color),inset 0 0 0 100vmax color-mix(in srgb,var(--fixwords-color) 12%,transparent)}" +
@@ -713,6 +713,7 @@
     nextCard = button("", dock);
     fixCard.addEventListener("click", function () {
       setEditing(!editing);
+      if (fixCard.hidden) nextCard.focus();
       var texts = cardTexts();
       if (editing && texts.length === 1) {
         if (texts[0].svg) openSvg(texts[0]); else texts[0].node.focus();
@@ -809,7 +810,7 @@
     // With a card selected, wide screens need the room too: the bar covers the corner the last card may sit in.
     if ((phone || selected) && open && panel.hidden) {
       if (!spacer.parentNode) document.body.appendChild(spacer);
-      spacer.style.height = room + "px";
+      spacer.style.height = room + (phone ? 0 : 28) + "px";
     } else if (spacer.parentNode) spacer.parentNode.removeChild(spacer);
     panel.style.maxHeight = Math.max(80, window.innerHeight - 28) + "px";
     // A button that takes focus is scrolled clear of the pinned list top, not under it.
