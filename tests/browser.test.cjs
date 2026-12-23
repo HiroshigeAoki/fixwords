@@ -1726,4 +1726,108 @@ test('deletions: suppressed SVG boxes disappear and own tabindex survives saved 
   await done(p);
 });
 
+test('markTap requires true and valid marks', async () => {
+  for (const markTap of [undefined, false, 'true', true]) {
+    const p = await openMarks({ markTap, marks: markTap === true ? [] : ['Keep'] });
+    assert.equal(await p.locator('.fixwords-stamp,#fixwords-dock').count(), 0);
+    assert.equal(await p.locator('.fixwords-marks').count() > 0, markTap !== true);
+    await done(p);
+  }
+});
+test('markTap selects separately, shares verdicts and restores stamps', async () => {
+  const p = await open('marks-tap');
+  const stamps = p.locator('.fixwords-stamp'), radios = p.getByRole('radio');
+  assert.equal(await stamps.count(), 5);
+  assert.equal(await p.locator('article [role=radio]').count(), 0);
+  await p.locator('article a').click();
+  assert.equal(await radios.count(), 0);
+  await p.locator('article').first().click();
+  assert.equal(await p.locator('#fixwords-status').innerText(), 'Verdicts 0/4');
+  await radios.first().click();
+  assert.equal(await stamps.nth(2).innerText(), 'Keep');
+  await radios.nth(1).click();
+  assert.equal(await stamps.first().innerText(), 'Remove');
+  await radios.nth(1).click();
+  assert.equal(await storedMarks(p), undefined);
+  await radios.first().click();
+  await p.locator('article').first().click();
+  assert.equal(await radios.count(), 0);
+  await p.reload();
+  assert.equal(await stamps.nth(2).innerText(), 'Keep');
+  await p.click('#fixwords-reset');
+  p.once('dialog', dialog => dialog.accept());
+  await p.click('#fixwords-reset-all');
+  assert.equal(await stamps.first().innerText(), '');
+  await done(p);
+});
+test('markTap edits one card and reports wording, reason and verdict', async () => {
+  for (const ja of [false, true]) {
+    const p = await open('marks-tap', {}, ja ? () => {
+      document.addEventListener('DOMContentLoaded', () => { document.documentElement.lang = 'ja'; });
+    } : undefined);
+    await p.locator('article').first().click();
+    const dock = p.locator('#fixwords-dock');
+    assert.ok(await dock.isVisible());
+    assert.ok(await dock.getByText(ja ? '💬 コメント' : '💬 Comment').isVisible());
+    await p.getByRole('radio').nth(2).click();
+    assert.equal(await p.locator('#fixwords-note-input,[contenteditable]').count(), 0);
+    await dock.getByText(ja ? '💬 理由を書く' : '💬 Add a reason').click();
+    await p.fill('#fixwords-note-input', 'Check price');
+    await p.click('#fixwords-note-close');
+    assert.equal(await dock.locator(':focus').innerText(), ja ? '💬 コメントを直す' : '💬 Edit comment');
+    await dock.getByText(ja ? '✎ 文言を直す' : '✎ Fix wording').click();
+    assert.equal(await p.locator('[data-fixwords-editable]').count(), 1);
+    assert.ok(await p.locator('article span:focus').isVisible());
+    await p.keyboard.press('Escape');
+    await edit(p, 'article:first-of-type span', 'Roll $4');
+    await dock.getByText(ja ? '次へ' : 'Next').click();
+    assert.equal(await p.locator('[contenteditable]').count(), 0);
+    await p.locator('article').nth(1).click();
+    await p.click('#fixwords-send');
+    await p.waitForSelector('#fixwords-panel textarea');
+    const report = await p.inputValue('#fixwords-panel textarea');
+    for (const s of ['Check?', 'Roll $4', 'Check price']) assert.ok(report.includes(s));
+    await done(p);
+  }
+});
+test('markTap keyboard, whole-page editing and folded bar', async () => {
+  const p = await open('marks-tap');
+  await start(p);
+  await p.locator('article span').first().click();
+  assert.ok(await p.locator('article span:focus').isVisible());
+  const stamp = p.locator('.fixwords-stamp').first();
+  assert.ok(await stamp.isVisible());
+  await stamp.press('Enter');
+  assert.equal(await p.locator('[contenteditable]').count(), 0);
+  assert.equal(await p.locator(':focus').innerText(), 'Keep');
+  await p.keyboard.press('2');
+  await p.keyboard.press('Escape');
+  assert.ok(await p.locator('.fixwords-stamp:focus').isVisible());
+  await p.keyboard.press('Space');
+  assert.equal(await p.locator(':focus').innerText(), 'Remove');
+  await p.click('#fixwords-hide');
+  await stamp.click();
+  assert.ok(await p.locator('#fixwords-dock').isVisible());
+  await p.click('#fixwords-close');
+  assert.equal(await stamp.getAttribute('aria-pressed'), 'false');
+  await stamp.click();
+  assert.ok(await p.locator('#fixwords-dock').isVisible());
+  await done(p);
+});
+test('markTap phone navigation keeps cards above the bar through Done', async () => {
+  const p = await open('marks-tap', { viewport: {width:390,height:844}, hasTouch:true });
+  await p.locator('article').first().tap();
+  assert.equal(await p.getByRole('radio').count(), 4);
+  await p.getByRole('radio').first().tap();
+  for (let i = 1; i < 5; i++) {
+    await p.getByText('Next', {exact:true}).tap();
+    const card = await p.locator('article').nth(i).boundingBox();
+    assert.ok(card.y >= 0 && card.y + card.height <= (await p.locator('#fixwords-bar').boundingBox()).y);
+    assert.ok(await p.evaluate(() => document.documentElement.scrollWidth <= 390));
+    if (i === 3) assert.equal(await p.locator('#fixwords-dock button:visible').count(), 5);
+  }
+  await p.getByText('Done', {exact:true}).tap();
+  assert.ok(await p.locator('#fixwords-send').isVisible());
+  await done(p);
+});
 });
