@@ -128,6 +128,32 @@ Unmarked: 3, 5
 
 The item's own text stays editable and commentable. **Undo all** also clears the verdicts.
 
+### Wording and look of the `markTap` bar
+
+Whoever writes the page, an AI included, chooses the bar's wording and design to suit the page. Anything left out keeps
+its default.
+
+```html
+<meta name="fixwords" content='{"marks": ["As on the tag", "Different"], "markTap": true,
+  "labels": {"card": "Tag {id}", "edit": "Fix the tag", "next": "Next tag", "send": "Hand it to the baker"}}'>
+<style>
+:root { --fixwords-surface: #fffaf0; --fixwords-ink: #3b2a1a; --fixwords-accent: #7a3b00; --fixwords-mark-2: #8a1c4a; }
+#fixwords-bar#fixwords-bar { border-radius: 0; font-family: Georgia, serif; }
+#fixwords-bar#fixwords-bar button { border-radius: 4px; }
+</style>
+```
+
+- Verdicts: the words in `marks`. The list you receive uses the same words, so pick ones that make sense there on their own.
+- `labels`, up to 40 characters each: `card` (keep `{id}`), `edit`, `editDone`, `comment`, `commentEdit`, `reason`, `next`, `done`,
+  `status` (keep `{k}` and `{all}`), `send` (`{parts}` shows the counts), `continue`, `pageComment`, `undo`, `hide`. An unusable label is ignored.
+- Colours, as CSS variables starting with `--fixwords-`: `surface`, `ink`, `muted`, `edge`, `accent`, `accent-ink`, `amber` (not sent yet),
+  `danger`, `mark-1` to `mark-6` (verdicts, in the order of `marks`) and `mark-ink` (text on them). They apply in dark mode too, so set them as a set.
+- Any other style: write the bar's id twice, as above, to win over the defaults. The verdict label on an item is `[data-fixwords-mark] .fixwords-stamp`.
+- Keep: the bar fixed at the bottom, buttons at least 44px high, a visible focus outline, text contrast of 4.5:1 or more, and a
+  clear difference between chosen and not chosen.
+- Fixed: what the buttons do, the "Not sent yet" notice, the panel after sending, and the format of the list, which
+  `fixwords.py log` reads.
+
 ## Pages with a strict Content-Security-Policy, or a single file
 
 If the page has a CSP that blocks the script tag, or you want one self-contained HTML file to send as an

@@ -309,7 +309,26 @@
 
   // Items that take a verdict. Own text is wrapped first so that it stays an editable leaf and the buttons survive write().
   var markTap = config.markTap === true && choices.length > 0, selected = null;
-  var colors = ["#137044", "#b42318", "#985000", "#1559ae", "#7436a5", "#535b65"];
+  var colors = ["#137044", "#b42318", "#985000", "#1559ae", "#7436a5", "#535b65"].map(function (c, i) {
+    return "var(--fixwords-mark-" + (i + 1) + "," + c + ")";
+  });
+  // The page may word the bar. Nothing here is used in the report, which has to stay readable for fixwords.py.
+  var LABELS = { card: "verdictFor", edit: "startIdle", editDone: "stop", comment: "comment", commentEdit: "commentEdit",
+    reason: "reason", next: "next", done: "done", status: "statMarks", send: "sendMarks", continue: "continue",
+    pageComment: "pageComment", undo: "reset", hide: "hide" };
+  if (markTap && config.labels && typeof config.labels === "object") Object.keys(LABELS).forEach(function (name) {
+    var label = config.labels[name], old = strings[LABELS[name]];
+    if (typeof label !== "string") return;
+    label = label.replace(/\s+/g, " ").trim();
+    // Without {id} or the counts the reader could not tell which card is judged or how far they are.
+    var lost = name !== "send" && (old.match(/\{\w+\}/g) || []).some(function (part) { return label.indexOf(part) < 0; });
+    if (!label || label.length > 40 || lost) return;
+    strings[LABELS[name]] = label;
+    if (name !== "send") return;
+    // The steps name the send button.
+    var shown = label.replace(/ ?[（(]?\{parts\}[）)]?/, "").trim();
+    ["stepDestination", "stepTwo"].forEach(function (step) { strings[step] = strings[step].split(strings.sendLabel).join(shown); });
+  });
   var markItems = [], markIds = [], marks = Object.create(null);
   if (choices.length) {
     Array.prototype.forEach.call(document.body.querySelectorAll("[data-fixwords-mark]"), function (node) {
@@ -627,7 +646,7 @@
     ".fixwords-stamp{display:block!important;float:none!important;position:absolute!important;right:6px!important;left:auto!important;top:0!important;bottom:auto!important;width:auto!important;height:auto!important;margin:0!important;transform:translateY(-50%)!important;box-sizing:border-box;min-width:30px;min-height:30px;max-width:95%;overflow-wrap:anywhere;border-radius:999px;border:2px solid #646b74;background:white;color:#191d22;font:600 14px/1.3 sans-serif;padding:3px 7px;cursor:pointer;touch-action:manipulation}" +
     ".fixwords-stamp.fixwords-inside{top:6px!important;transform:none!important}" +
     ".fixwords-marked{outline:4px solid var(--fixwords-color);box-shadow:inset 0 0 0 100vmax color-mix(in srgb,var(--fixwords-color) 12%,transparent)}" +
-    ".fixwords-marked>.fixwords-stamp,#fixwords-dock [aria-checked=true]{color:white;background:var(--fixwords-color);border-color:var(--fixwords-color)}" +
+    ".fixwords-marked>.fixwords-stamp,#fixwords-dock [aria-checked=true]{color:var(--fixwords-mark-ink,white);background:var(--fixwords-color);border-color:var(--fixwords-color)}" +
     ".fixwords-selected{outline:3px dashed currentColor;outline-offset:5px}.fixwords-selected.fixwords-marked{outline:3px dashed currentColor;outline-offset:6px;box-shadow:0 0 0 4px var(--fixwords-color),inset 0 0 0 100vmax color-mix(in srgb,var(--fixwords-color) 12%,transparent)}" +
     ".fixwords-selected>.fixwords-stamp{box-shadow:0 0 0 2px white,0 0 0 5px #2563eb}" +
     "#fixwords-dock{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px;overflow-wrap:anywhere;font-size:14px}" +
@@ -636,6 +655,8 @@
     "#fixwords-dock button{width:auto;margin:0;border:1px solid var(--muted);padding:4px;line-height:1.2;white-space:normal;overflow-wrap:anywhere}" +
     "#fixwords-dock button[aria-checked=true]{border-color:var(--fixwords-color)}#fixwords-dock button[hidden]+button:last-child{grid-column:1/-1}" +
     "@media(max-width:600px){#fixwords-choices{grid-template-columns:repeat(2,minmax(0,1fr))}}";
+  // Every colour can be set by the page, for light and dark alike: --accent is --fixwords-accent there.
+  css.textContent = css.textContent.replace(/--(surface|ink|edge|accent-ink|accent|amber|danger|muted):([^;}]+)/g, "--$1:var(--fixwords-$1,$2)");
   document.head.appendChild(css);
   function element(tag, id, parent, label) {
     var node = document.createElement(tag); if (id) node.id = "fixwords-" + id;
