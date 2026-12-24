@@ -721,10 +721,8 @@
     lift(card, reveal);
   }
   function pickChoice(i) {
-    var choice = choices[i], short = content.hidden;
+    var choice = choices[i];
     setMark(selected.id, marks[selected.id] === choice ? "" : choice);
-    // The send button makes the bar taller.
-    if (short && !content.hidden) lift(selected);
   }
   if (markTap) {
     dock = element("div", "dock"); bar.insertBefore(dock, content);
@@ -777,7 +775,10 @@
         var stamp = selected.stamp;
         selectCard(null); stamp.focus();
       } else if (/^[1-6]$/.test(e.key) && +e.key <= choices.length) {
+        var last = document.activeElement;
         e.preventDefault(); pickChoice(+e.key - 1);
+        // Taking a verdict back hides the send button, which may hold the focus.
+        if (last === send && content.hidden) radios[+e.key - 1].focus();
       }
     });
     paintMarks();
@@ -851,6 +852,7 @@
     if (idle) bar.setAttribute("data-idle", ""); else bar.removeAttribute("data-idle");
     start.hidden = !idle; status.hidden = idle;
     if (markTap) renderDock();
+    var short = content.hidden;
     // With a card selected only its choices show, until every item is judged: then the way to send must be in sight.
     content.hidden = idle || (!!selected && !(pending && k === markIds.length)); secondary.hidden = !!selected; guide.hidden = !editing || all > 0; reset.hidden = !all;
     pageBtn.hidden = idle; if (pageNote) pageBtn.setAttribute("data-noted", ""); else pageBtn.removeAttribute("data-noted");
@@ -876,6 +878,9 @@
     handle.setAttribute("aria-label", t("open") + (pending ? t("unsent", { n: all }) : ""));
     if (!bar.hidden) reveal(bar); else bar.removeAttribute("data-visible");
     layout();
+    // The send button makes the bar taller. A card the reader has scrolled away from stays where it is.
+    if (selected && short && !content.hidden && !bar.hidden &&
+        selected.node.getBoundingClientRect().top < bar.getBoundingClientRect().top) lift(selected);
   }
   // The box exists while editing, or while the label is changed; it is rebuilt on every call
   // because its size follows the label's current text and layout.
@@ -926,7 +931,7 @@
     });
     if (!pinned.length) return;
     // Where left/top 0 puts a pin: its containing block depends on the page's own layout, and all pins share it.
-    pinned[0].pin.style.left = pinned[0].pin.style.top = "0px";
+    pinned[0].pin.style.left = pinned[0].pin.style.top = "0px"; pinned[0].pin.hidden = false;
     var zero = pinned[0].pin.getBoundingClientRect(), viewport = document.documentElement.clientWidth;
     var ends = pinned.map(function (it) {
       if (it.svg) return it.node.getBoundingClientRect();
@@ -934,13 +939,13 @@
       var rects = range.getClientRects(); return rects[rects.length - 1] || null;
     });
     pinned.forEach(function (it, i) {
-      var end = ends[i], size = 32;
+      var end = ends[i];
       it.pin.hidden = !end || (!end.width && !end.height);
       if (it.pin.hidden) return;
       // With no room left on the line, the pin overlaps the end of the text instead of widening the page.
-      var left = Math.max(0, Math.min(end.right + (it.svg ? 4 : 2), viewport - size - 4));
+      var left = Math.max(0, Math.min(end.right + (it.svg ? 4 : 2), viewport - zero.width - 4));
       it.pin.style.left = left - zero.left + "px";
-      it.pin.style.top = end.top + end.height / 2 - size / 2 - zero.top + "px";
+      it.pin.style.top = end.top + end.height / 2 - zero.height / 2 - zero.top + "px";
     });
   }
 

@@ -2045,6 +2045,50 @@ test('markTap: once every item is judged the bar offers sending, until the list 
   assert.equal(await send.isVisible(), true);
   await done(p);
 });
+test('markTap: the send button keeps the page and the keyboard in place when it appears', async () => {
+  const p = await openStyled({}, 'article{min-height:400px!important}', { viewport: { width: 390, height: 844 } });
+  const cards = p.locator('article'), radio = p.getByRole('radio').first(), send = p.locator('#fixwords-send');
+  const top = () => p.evaluate(() => scrollY), clear = () => p.evaluate(() => document.querySelector('.fixwords-selected').getBoundingClientRect().bottom <= document.getElementById('fixwords-bar').getBoundingClientRect().top);
+  for (const i of [0, 1, 3]) { await cards.nth(i).locator('.fixwords-stamp').click(); await radio.click(); }
+  await cards.last().locator('.fixwords-stamp').click();
+  // Folded bar: the last verdict by key does not scroll.
+  await p.locator('#fixwords-hide').click();
+  await cards.last().locator('.fixwords-stamp').focus();
+  let before = await top();
+  await p.keyboard.press('1');
+  assert.equal(await top(), before);
+  await p.keyboard.press('1');
+  await p.locator('#fixwords-handle').click();
+  // Scrolled away from the item: the last verdict leaves the page where it is.
+  await p.evaluate(() => scrollTo(0, 0));
+  await radio.click();
+  assert.equal(await top(), 0);
+  // A key that takes the button away hands its focus to the choice.
+  await send.focus();
+  await p.keyboard.press('1');
+  assert.equal(await send.isVisible(), false);
+  await p.keyboard.press('1');
+  assert.equal(await send.isVisible(), true);
+  // The button can also come back through a comment written after sending.
+  await send.click();
+  await p.locator('#fixwords-panel').waitFor();
+  await cards.nth(1).locator('.fixwords-stamp').click();
+  assert.equal(await send.isVisible(), false);
+  await p.locator('#fixwords-dock').getByText('Comment').click();
+  await p.keyboard.type('Too dear'); await p.keyboard.press('Control+Enter');
+  assert.equal(await send.isVisible(), true);
+  assert.equal(await clear(), true);
+  await done(p);
+});
+test('a comment pin enlarged by the page stays inside the page', async () => {
+  const p = await openStyled({}, 'button.fixwords-note-pin{width:44px;height:44px;line-height:44px}article{margin:32px 0!important;padding:24px 0!important}article p{text-align:right}', { viewport: { width: 390, height: 844 } });
+  await p.locator('article').nth(1).locator('.fixwords-stamp').click();
+  await p.locator('#fixwords-dock').getByText('Comment').click();
+  await p.keyboard.type('Too dear'); await p.keyboard.press('Control+Enter');
+  assert.ok(await p.locator('.fixwords-note-pin').first().evaluate(n => n.getBoundingClientRect().right) <= 390);
+  assert.equal(await p.evaluate(() => document.documentElement.scrollWidth), 390);
+  await done(p);
+});
 test('markTap: labels that are unusable or not for the bar are ignored', async () => {
   const p = await openStyled({ labels: { card: 'No id', status: '{k} done', next: '  ', done: 7, edit: 'x'.repeat(31), comment: ' Say \n it ', before: 'Was', marksHead: 'X', toString: 'Y' } }, '');
   await p.locator('article').first().click();

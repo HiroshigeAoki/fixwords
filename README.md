@@ -32,7 +32,7 @@ Open the page, straight from the file if you like, and a "Fix wording" bar appea
 
 **Reset changes** takes back one change or all of them. Edits stay in that browser (localStorage) until you reset them.
 
-While editing, links and buttons on the page act as text to edit. Editing stays on after sending; **Finish editing** ends it.
+While editing, links and buttons on the page act as text to edit. Editing the whole page stays on after sending; **Finish editing** ends it.
 Leaving or reloading the page before sending brings up the browser's warning.
 
 ## Settings (optional)
@@ -60,13 +60,14 @@ in the list.
 
 - Tag elements that can hold a row of buttons (`li`, `div`, `p`, `td`), not a `tr`.
 - Items with the same id share one verdict. An empty id becomes the item's position, so give ids to all items or to none.
-- The list shows an item by its id only, so use a short name such as `Garden sign` rather than a number, without commas.
+- Verdicts in the list show an item by its id only, so use a short name such as `Garden sign` rather than a number, without commas.
 - With `"markTap": true`, tap anywhere on an item to see the choices, Fix wording and Comment in the bottom bar.
-  - Sending: the send button joins the choices once every item is judged. To send earlier, press Done on the last item, or
+  - Sending: once every item is judged, the send button joins the choices until the list is sent. To send earlier, press Done on the last item, or
     tap the selected item again to deselect it.
   - Reasons: a choice in `markNote` does not open the comment field here. It turns Comment into Add a reason, which is the
     same comment, on the item's first text. The bar is hidden while a comment is being written.
-  - Space: the verdict label sits on the item's top right edge, half of it above the item. Leave about 28px between items.
+  - Space: the verdict label sits on the item's top right edge, half of it above the item (inside it, if the item clips its
+    overflow). Leave about 28px between items.
 
 ### Wording and look of the `markTap` bar
 
@@ -88,18 +89,18 @@ its default. The example only shows the syntax: design the wording, colours and 
 - `labels`, up to 30 characters each (`hide`: 10). An unusable label is ignored.
   - With an item selected: `card` (the heading; keep `{id}`), `edit` and `editDone` (start and end rewording), `comment`,
     `commentEdit`, `reason`, `next`, and `done` (in place of `next` on the last item; closes the choices).
-  - With none selected: `send`, `continue` (starts rewording anywhere on the page), `pageComment` (a comment on the whole page)
+  - With none selected: `send` (also with an item selected, once every item is judged), `continue` (starts rewording anywhere on the page), `pageComment` (a comment on the whole page)
     and `undo`. `edit` and `editDone` are used here too.
-  - Always: `status` (keep `{k}` and `{all}`) and `hide` (folds the bar into a round button).
-  - `{parts}` in `send` becomes the whole `status` text plus any counts of edits and comments. For a short button, leave it out.
+  - In both cases: `status` (keep `{k}` and `{all}`) and `hide` (folds the bar into a round button).
+  - `{parts}` in `send` becomes your `status` text plus any counts of edits, deletions and comments. For a short button, leave it out.
 - Colours, as CSS variables starting with `--fixwords-`: `surface`, `ink`, `muted`, `edge`, `accent`, `accent-ink`, `amber` (not sent yet),
   `danger`, `mark-1` to `mark-6` (verdicts, in the order of `marks`) and `mark-ink` (text on them). They apply in dark mode too, while any you leave out turns to its dark default, so set all but the `mark` ones together.
   For other colours in dark mode, set the variables again inside `@media (prefers-color-scheme: dark)`.
 - Any other style: write the bar's id twice, as above, to win over the defaults. If you set a button background, set it for
   `[aria-checked=true]` (the chosen verdict) and `#fixwords-send` too. The verdict label on an item is `[data-fixwords-mark] .fixwords-stamp`.
-- Two buttons sit on the page, not in the bar, and are smaller than 44px by default: the verdict label (at least 30px) and the 💬 that opens
-  a comment (32px, `.fixwords-note-pin`). To enlarge them: `[data-fixwords-mark] .fixwords-stamp { min-width: 44px; min-height: 44px; }`
-  and `button.fixwords-note-pin { width: 44px; height: 44px; line-height: 44px; }`.
+- Three buttons sit on the page, not in the bar, and are smaller than 44px by default: the verdict label (at least 30px), the 💬 that opens
+  a comment (32px, `.fixwords-note-pin`) and the label on a deleted block (at least 32px high, `.fixwords-deleted-tag`). To enlarge them: `[data-fixwords-mark] .fixwords-stamp { min-width: 44px; min-height: 44px; }`
+  `button.fixwords-note-pin { width: 44px; height: 44px; line-height: 44px; }` and `button.fixwords-deleted-tag { min-height: 44px; }`.
 - Keep: the bar fixed at the bottom, its buttons at least 44px high, a visible focus outline, text contrast of 4.5:1 or more, and a
   clear difference between chosen and not chosen.
 - Fixed: what the buttons do, the "Not sent yet" notice, the wording of the panel after sending, and the format of the list, which
