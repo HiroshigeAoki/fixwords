@@ -57,6 +57,36 @@ in the list.
 
 - Tag elements that can hold a row of buttons (`li`, `div`, `p`, `td`), not a `tr`.
 - Items with the same id share one verdict. An empty id becomes the item's position, so give ids to all items or to none.
+- With `"markTap": true`, tap anywhere on an item to see the choices, Fix wording and Comment in the bottom bar. Use Add a
+  reason to open the comment field. Leave a little space between items for the verdict label.
+
+### Wording and look of the `markTap` bar
+
+Whoever writes the page, an AI included, chooses the bar's wording and design to suit the page. Anything left out keeps
+its default. The example only shows the syntax: design the wording, colours and shapes from the page itself, and do not copy these values.
+
+```html
+<meta name="fixwords" content='{"marks": ["Same as tag", "Different"], "markTap": true,
+  "labels": {"card": "Tag {id}", "edit": "Fix the tag", "next": "Next tag", "send": "Hand it to the baker"}}'>
+<style>
+:root { --fixwords-surface: #fffaf0; --fixwords-ink: #3b2a1a; --fixwords-muted: #6b5744; --fixwords-edge: #a8927a;
+  --fixwords-accent: #7a3b00; --fixwords-accent-ink: #fffaf0; --fixwords-amber: #8a4a00; --fixwords-danger: #a32116; --fixwords-mark-2: #8a1c4a; }
+#fixwords-bar#fixwords-bar { border-radius: 0; font-family: Georgia, serif; }
+#fixwords-bar#fixwords-bar button { border-radius: 4px; }
+</style>
+```
+
+- Verdicts: the words in `marks`. The list you receive uses the same words, so pick ones that make sense there on their own.
+- `labels`, up to 30 characters each (`hide`: 10): `card` (keep `{id}`), `edit`, `editDone`, `comment`, `commentEdit`, `reason`, `next`, `done`,
+  `status` (keep `{k}` and `{all}`), `send` (`{parts}` shows the counts), `continue`, `pageComment`, `undo`, `hide`. An unusable label is ignored.
+- Colours, as CSS variables starting with `--fixwords-`: `surface`, `ink`, `muted`, `edge`, `accent`, `accent-ink`, `amber` (not sent yet),
+  `danger`, `mark-1` to `mark-6` (verdicts, in the order of `marks`) and `mark-ink` (text on them). They apply in dark mode too, while any you leave out turns to its dark default, so set all but the `mark` ones together.
+- Any other style: write the bar's id twice, as above, to win over the defaults. If you set a button background, set it for
+  `[aria-checked=true]` (the chosen verdict) and `#fixwords-send` too. The verdict label on an item is `[data-fixwords-mark] .fixwords-stamp`.
+- Keep: the bar fixed at the bottom, buttons at least 44px high, a visible focus outline, text contrast of 4.5:1 or more, and a
+  clear difference between chosen and not chosen.
+- Fixed: what the buttons do, the "Not sent yet" notice, the wording of the panel after sending, and the format of the list, which
+  `fixwords.py log` reads.
 
 ## Strict Content-Security-Policy, or a single file
 

@@ -4,6 +4,10 @@
   window.__fixwords = true;
   var STRINGS = {
   "ja": {
+    "verdictFor": "「{id}」の判定",
+    "reason": "💬 理由を書く",
+    "next": "次へ",
+    "done": "選び終える",
     "markNotePlaceholder": "「{choice}」の理由（任意）",
     "deleteRow": "🗑 この行を削除",
     "deleteItem": "🗑 この項目を削除",
@@ -105,6 +109,10 @@
     "sendMarks": "結果を送る（{parts}）"
   },
   "en": {
+    "verdictFor": "Verdict for {id}",
+    "reason": "💬 Add a reason",
+    "next": "Next",
+    "done": "Done",
     "markNotePlaceholder": "Why \"{choice}\"? (optional)",
     "deleteRow": "🗑 Delete this row",
     "deleteItem": "🗑 Delete this item",
@@ -300,6 +308,29 @@
   }
 
   // Items that take a verdict. Own text is wrapped first so that it stays an editable leaf and the buttons survive write().
+  var markTap = config.markTap === true && choices.length > 0, selected = null;
+  var colors = ["#137044", "#b42318", "#985000", "#1559ae", "#7436a5", "#535b65"].map(function (c, i) {
+    return "var(--fixwords-mark-" + (i + 1) + "," + c + ")";
+  });
+  // The page may word the bar. Nothing here is used in the report, which has to stay readable for fixwords.py.
+  var LABELS = { card: "verdictFor", edit: "startIdle", editDone: "stop", comment: "comment", commentEdit: "commentEdit",
+    reason: "reason", next: "next", done: "done", status: "statMarks", send: "sendMarks", continue: "continue",
+    pageComment: "pageComment", undo: "reset", hide: "hide" };
+  if (markTap && config.labels && typeof config.labels === "object") Object.keys(LABELS).forEach(function (name) {
+    var label = config.labels[name], old = strings[LABELS[name]];
+    if (typeof label !== "string") return;
+    label = label.replace(/\s+/g, " ").trim();
+    // Without {id} or the counts the reader could not tell which card is judged or how far they are.
+    var lost = name !== "send" && (old.match(/\{\w+\}/g) || []).some(function (part) { return label.indexOf(part) < 0; });
+    var shown = name === "send" ? label.replace(/ ?[（(]?\{parts\}[）)]?/, "").trim() : label;
+    // The hide button shares one line with the status, so a long label would crush it on a phone.
+    if (!shown || label.length > (name === "hide" ? 10 : 30) || lost) return;
+    strings[LABELS[name]] = label;
+    if (name !== "send") return;
+    // The steps and the panel name the send button.
+    ["stepDestination", "stepTwo"].forEach(function (step) { strings[step] = strings[step].split(strings.sendLabel).join(shown); });
+    strings.sendLabel = shown;
+  });
   var markItems = [], markIds = [], marks = Object.create(null);
   if (choices.length) {
     Array.prototype.forEach.call(document.body.querySelectorAll("[data-fixwords-mark]"), function (node) {
@@ -310,6 +341,15 @@
         var wrap = document.createElement("span");
         while (node.firstChild) wrap.appendChild(node.firstChild);
         node.appendChild(wrap);
+      }
+      if (markIds.indexOf(id) < 0) markIds.push(id);
+      if (markTap) {
+        var stamp = button("", node);
+        // A card that clips its overflow would cut a label sitting on its border.
+        stamp.className = "fixwords-stamp" + (getComputedStyle(node).overflowY === "visible" ? "" : " fixwords-inside");
+        stamp.setAttribute("data-no-edit", "");
+        markItems.push({ id: id, node: node, stamp: stamp });
+        return;
       }
       var group = document.createElement("span");
       group.className = "fixwords-marks";
@@ -323,11 +363,21 @@
       });
       node.appendChild(group);
       markItems.push({ id: id, buttons: buttons });
-      if (markIds.indexOf(id) < 0) markIds.push(id);
     });
   }
   function paintMarks() {
     markItems.forEach(function (m) {
+      if (markTap) {
+        var value = marks[m.id];
+        m.stamp.textContent = value || "";
+        m.stamp.setAttribute("aria-label", m.id + t("separator") + (value || t("unmarked")));
+        m.stamp.setAttribute("aria-pressed", String(selected === m));
+        m.node.classList.toggle("fixwords-selected", selected === m);
+        m.node.classList.toggle("fixwords-marked", !!value);
+        if (value) m.node.style.setProperty("--fixwords-color", colors[choices.indexOf(value)]);
+        else m.node.style.removeProperty("--fixwords-color");
+        return;
+      }
       m.buttons.forEach(function (b, i) { b.setAttribute("aria-checked", marks[m.id] === choices[i] ? "true" : "false"); });
     });
   }
@@ -526,7 +576,7 @@
   function setMark(id, choice, node, button) {
     if (choice) marks[id] = choice; else delete marks[id];
     paintMarks(); hideSheet(); persist();
-    if (noteChoices.indexOf(choice) < 0) return;
+    if (markTap || noteChoices.indexOf(choice) < 0) return;
     // Items are collected in document order; use the clicked element even for shared verdict ids.
     var it = items.filter(function (item) { return node.contains(item.node); })[0];
     if (!it || it.note || suppressed(it)) return;
@@ -593,6 +643,22 @@
     "#fixwords-tools{max-width:calc(100vw - 16px);flex-wrap:wrap;--danger:#b42318}#fixwords-tools #fixwords-delete{color:var(--danger)}#fixwords-tools button[hidden]{display:none!important}" +
     "@media(prefers-color-scheme:dark){[data-fixwords-deleted]{background:rgba(249,112,102,.12)!important;color:#a5abb3}.fixwords-deleted-tag{background:#382321;color:#f97066;border-color:#f97066}#fixwords-tools{--danger:#f97066}}" +
     "@media print{.fixwords-deleted-tag{display:none!important}}";
+  if (markTap) css.textContent +=
+    ":where([data-fixwords-mark]){position:relative;cursor:pointer}" +
+    ".fixwords-stamp{display:block!important;float:none!important;position:absolute!important;right:6px!important;left:auto!important;top:0!important;bottom:auto!important;width:auto!important;height:auto!important;margin:0!important;transform:translateY(-50%)!important;box-sizing:border-box;min-width:30px;min-height:30px;max-width:95%;overflow-wrap:anywhere;border-radius:999px;border:2px solid #646b74;background:white;color:#191d22;font:600 14px/1.3 sans-serif;padding:3px 7px;cursor:pointer;touch-action:manipulation}" +
+    ".fixwords-stamp.fixwords-inside{top:6px!important;transform:none!important}" +
+    ".fixwords-marked{outline:4px solid var(--fixwords-color);box-shadow:inset 0 0 0 100vmax color-mix(in srgb,var(--fixwords-color) 12%,transparent)}" +
+    ".fixwords-marked>.fixwords-stamp,#fixwords-dock [aria-checked=true]{color:var(--fixwords-mark-ink,white);background:var(--fixwords-color);border-color:var(--fixwords-color)}" +
+    ".fixwords-selected{outline:3px dashed currentColor;outline-offset:5px}.fixwords-selected.fixwords-marked{outline:3px dashed currentColor;outline-offset:6px;box-shadow:0 0 0 4px var(--fixwords-color),inset 0 0 0 100vmax color-mix(in srgb,var(--fixwords-color) 12%,transparent)}" +
+    ".fixwords-selected>.fixwords-stamp{box-shadow:0 0 0 2px white,0 0 0 5px #2563eb}" +
+    "#fixwords-dock{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px;overflow-wrap:anywhere;font-size:14px}" +
+    "#fixwords-dock-label,#fixwords-choices{grid-column:1/-1}#fixwords-dock-label{color:var(--muted)}" +
+    "#fixwords-choices{display:grid;grid-template-columns:repeat(auto-fit,minmax(90px,1fr));gap:6px;grid-auto-rows:1fr}" +
+    "#fixwords-dock button{width:auto;margin:0;border:1px solid var(--muted);padding:4px;line-height:1.2;white-space:normal;overflow-wrap:anywhere}" +
+    "#fixwords-dock button[aria-checked=true]{border-color:var(--fixwords-color)}#fixwords-dock button[hidden]+button:last-child{grid-column:1/-1}" +
+    "@media(max-width:600px){#fixwords-choices{grid-template-columns:repeat(2,minmax(0,1fr))}}";
+  // Every colour can be set by the page, for light and dark alike: --accent is --fixwords-accent there.
+  css.textContent = css.textContent.replace(/--(surface|ink|edge|accent-ink|accent|amber|danger|muted):([^;}]+)/g, "--$1:var(--fixwords-$1,$2)");
   document.head.appendChild(css);
   function element(tag, id, parent, label) {
     var node = document.createElement(tag); if (id) node.id = "fixwords-" + id;
@@ -609,6 +675,107 @@
   var status = element("div", "status"); status.setAttribute("role", "status");
   header.insertBefore(status, hide);
   var content = element("div", "content", bar);
+  var dock, dockLabel, radios, fixCard, commentCard, nextCard;
+  function belongs(it) {
+    return !selected || it.node.closest("[data-fixwords-mark]") === selected.node;
+  }
+  function editable(it) { return editing && belongs(it) && !suppressed(it); }
+  function cardTexts() { return items.filter(function (it) { return belongs(it) && !suppressed(it); }); }
+  function reasonChoice() {
+    var choice = marks[selected.id];
+    return noteChoices.indexOf(choice) >= 0 ? choice : "";
+  }
+  function renderDock() {
+    dock.hidden = !selected;
+    if (!selected) return;
+    dockLabel.textContent = t("verdictFor", { id: selected.id });
+    radios.forEach(function (b, i) { b.setAttribute("aria-checked", String(marks[selected.id] === choices[i])); });
+    var first = cardTexts()[0];
+    // Deleting the card's last text while editing must not take away the button that ends the edit.
+    fixCard.hidden = !first && !editing; commentCard.hidden = !first;
+    fixCard.textContent = t(editing ? "stop" : "startIdle");
+    commentCard.textContent = t(first && first.note ? "commentEdit" : reasonChoice() ? "reason" : "comment");
+    nextCard.textContent = t(following() ? "next" : "done");
+  }
+  function shown(node) {
+    return node.checkVisibility ? node.checkVisibility({ visibilityProperty: true }) : node.getClientRects().length > 0;
+  }
+  function following() {
+    return markItems.slice(markItems.indexOf(selected) + 1).filter(function (m) { return shown(m.node); })[0] || null;
+  }
+  // A tap only lifts the card clear of the bar; Next (reveal) also brings a card that is off screen into view.
+  function selectCard(card, reveal) {
+    if (editing || noteInput) setEditing(false);
+    selected = card;
+    closed = tucked = false;
+    paintMarks(); hideSheet(); persist(); placePins();
+    if (!card) return;
+    if (reveal) card.node.scrollIntoView({ block: "nearest", behavior: "instant" });
+    var rect = card.node.getBoundingClientRect(), over = bar.getBoundingClientRect(), move = 0;
+    if (rect.right > over.left && rect.bottom > over.top - 14) move = Math.max(0, Math.min(rect.top - 20, rect.bottom - over.top + 14));
+    if (reveal && rect.top < 20) move = rect.top - 20;
+    if (move) window.scrollBy({ top: move, behavior: "instant" });
+  }
+  function pickChoice(i) {
+    var choice = choices[i];
+    setMark(selected.id, marks[selected.id] === choice ? "" : choice);
+  }
+  if (markTap) {
+    dock = element("div", "dock", bar);
+    dockLabel = element("div", "dock-label", dock);
+    var group = element("div", "choices", dock);
+    group.setAttribute("role", "radiogroup"); group.setAttribute("aria-labelledby", dockLabel.id);
+    radios = choices.map(function (choice, i) {
+      var b = button(choice, group);
+      b.setAttribute("role", "radio"); b.style.setProperty("--fixwords-color", colors[i]);
+      b.addEventListener("click", function () { pickChoice(i); });
+      return b;
+    });
+    fixCard = button("", dock);
+    commentCard = button("", dock);
+    nextCard = button("", dock);
+    fixCard.addEventListener("click", function () {
+      setEditing(!editing);
+      if (fixCard.hidden) nextCard.focus();
+      var texts = cardTexts();
+      if (editing && texts.length === 1) {
+        if (texts[0].svg) openSvg(texts[0]); else texts[0].node.focus();
+      }
+    });
+    commentCard.addEventListener("click", function () {
+      openNote({ item: cardTexts()[0], choice: reasonChoice(), returnFocus: commentCard });
+    });
+    nextCard.addEventListener("click", function () {
+      selectCard(following(), true);
+      if (!selected) (start.hidden ? send : start).focus({ preventScroll: true });
+    });
+    document.addEventListener("click", function (e) {
+      var target = e.target, node = target.closest("[data-fixwords-mark]");
+      if (!node || e.defaultPrevented) return;
+      var card = markItems.filter(function (m) { return m.node === node; })[0];
+      if (!card) return;
+      var stamp = target === card.stamp;
+      if (!stamp && (target.isContentEditable || target.closest("a,button,input,textarea,select,summary,label,[data-fixwords-editable]") ||
+          (editing && !selected) || !window.getSelection().isCollapsed)) return;
+      var keyboard = stamp && !e.detail;
+      if (selected === card && tucked) { tucked = false; render(); }
+      else if (selected !== card || !keyboard) selectCard(selected === card ? null : card);
+      if (selected && keyboard) radios[Math.max(0, choices.indexOf(marks[card.id]))].focus();
+    });
+    document.addEventListener("keydown", function (e) {
+      if (!selected || e.defaultPrevented || composing(e) || e.ctrlKey || e.metaKey || e.altKey ||
+          e.target.isContentEditable || e.target.closest("input,textarea,select") ||
+          !(bar.contains(e.target) || e.target.closest("[data-fixwords-mark]") === selected.node)) return;
+      if (e.key === "Escape") {
+        e.preventDefault();
+        var stamp = selected.stamp;
+        selectCard(null); stamp.focus();
+      } else if (/^[1-6]$/.test(e.key) && +e.key <= choices.length) {
+        e.preventDefault(); pickChoice(+e.key - 1);
+      }
+    });
+    paintMarks();
+  }
   var guide = element("div", "guide", content);
   element("div", "", guide, t("stepOne"));
   element("div", "", guide, destination ? t("stepDestination") + destination : t("stepTwo"));
@@ -660,23 +827,25 @@
   }
   function layout() {
     var phone = window.matchMedia("(max-width:600px)").matches;
-    var open = !closed && (editing || total() > 0);
+    var open = !closed && (editing || selected || total() > 0);
     // A tucked bar keeps its last room, so the text being edited does not jump.
     if (!bar.hidden && panel.hidden) room = bar.offsetHeight;
-    if (phone && open && panel.hidden) {
+    // With a card selected, wide screens need the room too: the bar covers the corner the last card may sit in.
+    if ((phone || selected) && open && panel.hidden) {
       if (!spacer.parentNode) document.body.appendChild(spacer);
-      spacer.style.height = room + "px";
+      spacer.style.height = room + (phone ? 0 : 28) + "px";
     } else if (spacer.parentNode) spacer.parentNode.removeChild(spacer);
     panel.style.maxHeight = Math.max(80, window.innerHeight - 28) + "px";
     // A button that takes focus is scrolled clear of the pinned list top, not under it.
     panel.style.scrollPaddingTop = listView.hidden ? "" : listTop.offsetHeight + "px";
   }
   function render() {
-    var e = changes().length, d = deletions().length, m = noteCount(), k = markCount(), n = e + d + m, all = n + k, pending = all && unsent(), idle = !editing && !all;
+    var e = changes().length, d = deletions().length, m = noteCount(), k = markCount(), n = e + d + m, all = n + k, pending = all && unsent(), idle = !selected && !editing && !all;
     bar.hidden = closed || tucked || !!noteInput; handle.hidden = !!noteInput || !bar.hidden; hide.hidden = idle;
     if (idle) bar.setAttribute("data-idle", ""); else bar.removeAttribute("data-idle");
     start.hidden = !idle; status.hidden = idle;
-    content.hidden = idle; guide.hidden = !editing || all > 0; reset.hidden = !all;
+    if (markTap) renderDock();
+    content.hidden = idle || !!selected; guide.hidden = !editing || all > 0; reset.hidden = !all;
     pageBtn.hidden = idle; if (pageNote) pageBtn.setAttribute("data-noted", ""); else pageBtn.removeAttribute("data-noted");
     toggle.textContent = editing ? t("stop") : t("continue");
     toggle.setAttribute("aria-pressed", editing ? "true" : "false");
@@ -687,7 +856,7 @@
       if (d) stats.push(t("statDeletes", v));
       if (m) stats.push(t("statNotes", v));
       stats = stats.join(t("statJoin"));
-      status.textContent = !all ? t("empty") : stats + t(pending ? "tailPending" : sentMode === "shared" ? "tailShared" : "tailCopied");
+      status.textContent = !all ? (selected ? stats : t("empty")) : stats + t(pending ? "tailPending" : sentMode === "shared" ? "tailShared" : "tailCopied");
       send.textContent = t(choices.length ? "sendMarks" : "sendStats", { parts: stats });
     } else {
       var sentKey = (sentMode === "shared" ? "sharedStatus" : "copiedStatus") + (m ? "Notes" : "");
@@ -705,7 +874,7 @@
   // because its size follows the label's current text and layout.
   function markSvg(it, changed, noted) {
     if (it.box) { it.box.remove(); it.box = null; }
-    if (suppressed(it) || (!editing && !changed && !noted)) return;
+    if (suppressed(it) || (!editable(it) && !changed && !noted)) return;
     try {
       var b = it.node.getBBox();
       var anchor = it.node.localName === "text" ? it.node : it.node.closest("text");
@@ -775,7 +944,7 @@
         b.tag = button(t("deletedTag"), document.body); b.tag.className = "fixwords-deleted-tag";
         b.tag.addEventListener("click", function () {
           setDeleted(b, false); persist(); mark();
-          if (editing) b.items[0].node.focus(); else (start.hidden ? toggle : start).focus();
+          if (editable(b.items[0])) b.items[0].node.focus(); else (selected ? nextCard : start.hidden ? toggle : start).focus();
         });
       }
       b.tag.style.left = b.tag.style.top = "0px";
@@ -895,7 +1064,7 @@
     if (focus) {
       var fallback = bar.hidden ? handle : start.hidden ? toggle : start;
       var next = target.returnFocus || (target.page ? (bar.hidden || pageBtn.hidden ? fallback : pageBtn) :
-        editing ? target.item.node : target.item.pin && !target.item.pin.hidden ? target.item.pin : fallback);
+        editable(target.item) ? target.item.node : target.item.pin && !target.item.pin.hidden ? target.item.pin : fallback);
       restoringNoteFocus = true;
       try { next.focus(); } finally { restoringNoteFocus = false; }
     }
@@ -933,9 +1102,9 @@
   }
   items.forEach(function (it) {
     if (!it.svg) return;
-    it.node.addEventListener("click", function () { if (editing && !suppressed(it)) openSvg(it); });
+    it.node.addEventListener("click", function () { if (editable(it)) openSvg(it); });
     it.node.addEventListener("keydown", function (e) {
-      if (editing && !suppressed(it) && (e.key === " " || (e.key === "Enter" && !composing(e)))) { e.preventDefault(); openSvg(it); }
+      if (editable(it) && (e.key === " " || (e.key === "Enter" && !composing(e)))) { e.preventDefault(); openSvg(it); }
     });
   });
   // The toolbar floats just above the text being edited (below it when there is no room above) and never under the bar.
@@ -964,7 +1133,7 @@
     placeTools();
   }
   function showTools(it) {
-    if (suppressed(it)) return hideTools();
+    if (!editable(it)) return hideTools();
     toolItem = it; tools.hidden = false;
     updateTools();
   }
@@ -991,8 +1160,8 @@
     else if (e.key === "Tab" && e.shiftKey && e.target === buttons[0]) { e.preventDefault(); backToText(); }
     else if (e.key === "Tab" && !e.shiftKey && e.target === buttons[buttons.length - 1]) {
       e.preventDefault();
-      var next = items.slice(items.indexOf(toolItem) + 1).filter(function (it) { return !suppressed(it); })[0];
-      (next ? next.node : send).focus();
+      var next = items.slice(items.indexOf(toolItem) + 1).filter(editable)[0];
+      (next ? next.node : selected ? radios[0] : send).focus();
     }
   });
   tools.addEventListener("focusout", function (e) {
@@ -1050,8 +1219,8 @@
     mark(); render();
   }
   function syncEditable() {
-    var on = editing;
     items.forEach(function (it) {
+      var on = editing && belongs(it);
       // Capture the page's attributes before a saved deletion can strip them, even before editing.
       if (it.svg && !it.own) it.own = { tabindex: it.node.getAttribute("tabindex"), role: it.node.getAttribute("role") };
       var deleted = suppressed(it);
@@ -1156,7 +1325,7 @@
     if (changed.length) changed[0].node.scrollIntoView({ block: "center", behavior: window.matchMedia("(prefers-reduced-motion:reduce)").matches ? "auto" : "smooth" });
   }
   // A share or copy can settle after the user edited again or folded the bar; its sheet must not open then.
-  function stale(value) { return closed || tucked || !!noteInput || report() !== value; }
+  function stale(value) { return !!selected || closed || tucked || !!noteInput || report() !== value; }
   function result(value, mode) {
     busy = false;
     // Record the hand-off even when stale: the hash only matches if the text comes back to this exact report.
@@ -1219,7 +1388,7 @@
   });
   document.addEventListener("focusout", function (e) {
     var it = items.filter(function (x) { return x.node === e.target; })[0];
-    if (it && !it.svg && document.body.classList.contains("fixwords-editing")) { write(it.node, read(it.node).replace(/\n+$/, "")); persist(); mark(); }
+    if (it && !it.svg && editable(it)) { write(it.node, read(it.node).replace(/\n+$/, "")); persist(); mark(); }
   });
   // Links and buttons must not fire while their label is being edited: neither their default action nor the
   // page's own click handlers, which this capture listener runs before. SVG labels are left to their own
@@ -1257,7 +1426,11 @@
   });
   function setClosed(on) {
     closed = on; tucked = false;
-    if (on) { setEditing(false); hideSheet(); }
+    if (on) {
+      setEditing(false);
+      if (selected) { selected = null; paintMarks(); }
+      hideSheet();
+    }
     placePins(); persist();
   }
   close.addEventListener("click", function () { setClosed(true); });

@@ -56,6 +56,32 @@ JSON を入れた meta タグを足します。どの項目も省けます。
 
 - ボタンを1行並べられる要素（`li`、`div`、`p`、`td` など）に付けます。`tr` には付けません。
 - 同じ番号の項目は判定を共有します。番号が空なら並び順の番号になるので、番号は全項目に付けるか、どれにも付けないかにします。
+- `"markTap": true` を指定すると、項目全体をタップでき、画面下のバーに選択肢と「文言を直す」「コメント」が並びます。理由の入力欄は自動では開かず、「理由を書く」で開きます。判定ラベル用に項目の間を少し空けてください。
+
+### `markTap` のバーの文言とデザイン
+
+バーの文言とデザインは、ページを作る人や AI が、ページに合わせて決められます。書かなかったものは既定のままです。
+次の例は書き方を示すだけです。値は写さず、文言、色、形をそのページに合わせて考えてください。
+
+```html
+<meta name="fixwords" content='{"marks": ["札どおり", "違う"], "markTap": true,
+  "labels": {"card": "{id}番の札", "edit": "札の文字を直す", "next": "次の札へ", "send": "お店に渡す"}}'>
+<style>
+:root { --fixwords-surface: #fffaf0; --fixwords-ink: #3b2a1a; --fixwords-muted: #6b5744; --fixwords-edge: #a8927a;
+  --fixwords-accent: #7a3b00; --fixwords-accent-ink: #fffaf0; --fixwords-amber: #8a4a00; --fixwords-danger: #a32116; --fixwords-mark-2: #8a1c4a; }
+#fixwords-bar#fixwords-bar { border-radius: 0; font-family: serif; }
+#fixwords-bar#fixwords-bar button { border-radius: 4px; }
+</style>
+```
+
+- 判定の選択肢: `marks` の言葉です。届く一覧にも同じ言葉が載るので、一覧だけを読んでも意味がわかる言葉にします。
+- `labels`（それぞれ30文字まで、`hide` は10文字まで）: `card`（`{id}` を残す）、`edit`、`editDone`、`comment`、`commentEdit`、`reason`、`next`、`done`、
+  `status`（`{k}` と `{all}` を残す）、`send`（`{parts}` に件数が入る）、`continue`、`pageComment`、`undo`、`hide`。使えない値は無視します。
+- 色は `--fixwords-` で始まる CSS 変数で指定します。`surface`（背景）、`ink`（文字）、`muted`、`edge`（枠線）、`accent`、`accent-ink`、`amber`（未送信）、
+  `danger`、`mark-1`〜`mark-6`（判定の色。`marks` の順）、`mark-ink`（その上の文字）。指定した色はダークモードでも同じで、省いた色だけがダークモード用の既定に変わります。`mark` 以外はまとめて指定してください。
+- ほかのスタイルは、上の例のようにバーの id を2回重ねて書くと、既定より優先されます。ボタンの背景を変えるときは、`[aria-checked=true]`（選んだ判定）と `#fixwords-send` の背景も指定してください。項目に付く判定ラベルは `[data-fixwords-mark] .fixwords-stamp` です。
+- 守ること: バーは画面の下に固定、ボタンの高さは44px 以上、フォーカスの枠が見える、文字のコントラストは 4.5:1 以上、選んだものと選んでいないものが見分けられる。
+- 変えられないもの: ボタンの動作、「まだ送っていません」の表示、送ったあとの画面の文言、一覧の形式（`fixwords.py log` が読み取るため）。
 
 ## CSP が厳しいページ、1ファイルにまとめたい場合
 
