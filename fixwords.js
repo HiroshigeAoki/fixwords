@@ -58,7 +58,19 @@
     "noChanges": "（直した箇所はありません）",
     "figure": "（図）",
     "svgLabel": "図の文字を直す",
-    "lineSeparator": " ／ ",
+    "lineSeparator": "⏎",
+    "blockJoin": " ／ ",
+    "cellSeparator": " ｜ ",
+    "noteBreak": "⏎ は改行",
+    "noteCell": "｜ はセルの区切り",
+    "noteJoin": "、",
+    "noteSigns": "※ {signs}です。",
+    "changed": "   変更箇所：{parts}",
+    "changedPart": "「{before}」→「{after}」",
+    "changedJoin": "、",
+    "itemPlace": "（項目「{id}」）",
+    "headingSelf": "（見出しの文字）",
+    "underHeading": "（見出し「{heading}」の下）",
     "destinationEnd": "。",
     "iconClose": "×",
     "iconEdit": "✎",
@@ -163,7 +175,19 @@
     "noChanges": "(No changes)",
     "figure": "(figure) ",
     "svgLabel": "Edit figure label",
-    "lineSeparator": " / ",
+    "lineSeparator": "⏎",
+    "blockJoin": " / ",
+    "cellSeparator": " | ",
+    "noteBreak": "⏎ marks a line break",
+    "noteCell": "| separates table cells",
+    "noteJoin": ", ",
+    "noteSigns": "Note: {signs}.",
+    "changed": "   Changed: {parts}",
+    "changedPart": "“{before}” → “{after}”",
+    "changedJoin": "; ",
+    "itemPlace": " (item “{id}”)",
+    "headingSelf": " (a heading)",
+    "underHeading": " (under “{heading}”)",
     "destinationEnd": ".",
     "iconClose": "×",
     "iconEdit": "✎",
@@ -362,7 +386,7 @@
         return b;
       });
       node.appendChild(group);
-      markItems.push({ id: id, buttons: buttons });
+      markItems.push({ id: id, node: node, buttons: buttons });
     });
   }
   function paintMarks() {
@@ -449,9 +473,32 @@
     }
     block.items.push(it); it.block = block;
   });
+  // The block's source text as the page shows it, for the list. U+0001 marks a border between table cells.
+  function snapshot(node) {
+    var out = "", cells = 0, style = getComputedStyle(node);
+    var row = /flex$/.test(style.display) && /^row/.test(style.flexDirection);
+    Array.prototype.forEach.call(node.childNodes, function (c) {
+      if (c.nodeType === 3) out += collapses(node) ? flat(c.data) : c.data;
+      if (c.nodeType !== 1 || c.matches(SKIP)) return;
+      if (c.nodeName === "BR") { out += "\n"; return; }
+      if (isSvg(c)) {
+        out += Array.prototype.map.call(c.querySelectorAll("text:not(defs text)"), function (label) { return label.textContent; }).join(" ");
+        return;
+      }
+      var display = getComputedStyle(c).display, inner = snapshot(c);
+      if (display === "table-cell" || /^(td|th)$/.test(c.localName)) {
+        if (inner.trim()) out += (cells++ ? "\u0001" : "") + inner.trim();
+      } else if (!row && /^(block|list-item|table|flex|grid|flow-root|table-row|table-caption|table-(row|header|footer)-group)$/.test(display)) {
+        out += "\n" + inner + "\n";
+      } else out += inner;
+    });
+    return out;
+  }
   blocks.forEach(function (b) {
+    // The key of a saved deletion: its form must not change.
     b.original = items.filter(function (it) { return b.node.contains(it.node); })
-      .map(function (it) { return it.original; }).join(t("lineSeparator"));
+      .map(function (it) { return it.original; }).join(t("blockJoin"));
+    b.shown = snapshot(b.node).replace(/[ \t\r\f\u00a0]+/g, " ").replace(/ *\u0001 */g, "\u0001").replace(/ *\n[ \n]*/g, "\n").trim();
   });
   blocks.forEach(function (b) {
     var same = blocks.filter(function (x) { return x.node.localName === b.node.localName && x.original === b.original; });
@@ -537,9 +584,75 @@
     try { localStorage.setItem(KEY, JSON.stringify(map)); } catch (e) { /* private mode: edits last until reload */ }
     render();
   }
-  function oneLine(s) { return s.replace(/\n/g, t("lineSeparator")); }
+  function oneLine(s) { return s.replace(/\n/g, t("lineSeparator")).replace(/\u0001/g, t("cellSeparator")); }
+  var segmenter = typeof Intl !== "undefined" && Intl.Segmenter ? new Intl.Segmenter(lang, { granularity: "word" }) : null;
+  function words(s) {
+    if (!segmenter) return s.match(/[\ud800-\udbff][\udc00-\udfff]|[\s\S]/g) || [];
+    return Array.from(segmenter.segment(s), function (part) { return part.segment; });
+  }
+  // Changed token ranges, as [start in x, end in x, start in y, end in y].
+  function ranges(x, y) {
+    var from = 0, end = 0, short = Math.min(x.length, y.length);
+    while (from < short && x[from] === y[from]) from++;
+    while (end < short - from && x[x.length - 1 - end] === y[y.length - 1 - end]) end++;
+    var n = x.length - from - end, m = y.length - from - end;
+    if (!n || !m || n * m > 1000000) return n || m ? [[from, from + n, from, from + m]] : [];
+    var width = m + 1, common = new Uint32Array((n + 1) * width), i, j;
+    for (i = n - 1; i >= 0; i--) for (j = m - 1; j >= 0; j--) {
+      common[i * width + j] = x[from + i] === y[from + j] ? common[(i + 1) * width + j + 1] + 1 :
+        Math.max(common[(i + 1) * width + j], common[i * width + j + 1]);
+    }
+    var out = [], open = null;
+    for (i = 0, j = 0; i < n || j < m;) {
+      if (i < n && j < m && x[from + i] === y[from + j]) { open = null; i++; j++; continue; }
+      if (!open) out.push(open = [from + i, from + i, from + j, from + j]);
+      if (j >= m || (i < n && common[(i + 1) * width + j] >= common[i * width + j + 1])) open[1] = from + ++i;
+      else open[3] = from + ++j;
+    }
+    return out;
+  }
+  function changedParts(before, after) {
+    if (!before || !after || Math.max(before.length, after.length) <= 40) return "";
+    var x = words(before), y = words(after);
+    function join(parts) {
+      return parts.reduce(function (out, part) {
+        var last = out[out.length - 1];
+        if (last && x.slice(last[1], part[0]).join("").length <= 2) {
+          last[1] = Math.max(last[1], part[1]); last[3] = Math.max(last[3], part[3]);
+        } else out.push(part.slice());
+        return out;
+      }, []);
+    }
+    function blank(tokens, a, b) { return !/[^ ]/.test(tokens.slice(a, b).join("")); }
+    var parts = join(ranges(x, y));
+    // An insertion or removal takes the nearest word along, so that neither quote is empty.
+    parts.forEach(function (p) {
+      if (!blank(x, p[0], p[1]) && !blank(y, p[2], p[3])) return;
+      var k = p[0] - 1;
+      while (k >= 0 && x[k] === " ") k--;
+      if (k >= 0) { p[2] -= p[0] - k; p[0] = k; return; }
+      while (p[1] < x.length) { p[3]++; if (x[p[1]++] !== " ") break; }
+    });
+    parts = join(parts);
+    var size = 0, quoted = parts.map(function (p) {
+      var a = x.slice(p[0], p[1]).join(""), b = y.slice(p[2], p[3]).join("");
+      var bare = [a.replace(/^ +| +$/g, ""), b.replace(/^ +| +$/g, "")];
+      if (bare[0] && bare[1]) { a = bare[0]; b = bare[1]; }
+      size += a.length + b.length;
+      return { before: a, after: b };
+    });
+    if (!parts.length || parts.length > 3 || size * 2 > before.length + after.length) return "";
+    return quoted;
+  }
   function report() {
-    var lines = [t("reportTitle", { title: title })];
+    var ending = lang === "ja" ? /\s*(?:の?文言の直し|の直し)\s*$/ : /\s*— Wording changes\s*$/;
+    var lines = [t("reportTitle", { title: title.replace(ending, "") }).trim()];
+    var signs = { br: false, cell: false };
+    function line(s) {
+      if (/\n/.test(s)) signs.br = true;
+      if (/\u0001/.test(s)) signs.cell = true;
+      return oneLine(s);
+    }
     if (genre) lines.push(t("genre", { genre: genre }));
     var head = lines.length;
     if (choices.length && total() > 0) {
@@ -555,21 +668,37 @@
       return it.total > 1 ? t("occurrence", { index: it.index, total: it.total,
         heading: it.heading ? t("heading", { heading: it.heading }) : "" }) : "";
     }
+    function commentPlace(it) {
+      if (it.total > 1) return hint(it);
+      var card = choices.length && it.node.closest("[data-fixwords-mark]");
+      var item = card && markItems.filter(function (m) { return m.node === card; })[0];
+      if (item) return t("itemPlace", { id: item.id });
+      if (it.node.closest("h1,h2,h3,h4,h5,h6")) return t("headingSelf");
+      return it.heading ? t("underHeading", { heading: it.heading }) : "";
+    }
     var number = 0;
     changeRows().forEach(function (it) {
       if (it.deleted) {
-        lines.push("", ++number + ". " + t("deleteLine") + hint(it) + t("separator") + oneLine(it.original));
+        lines.push("", ++number + ". " + t("deleteLine") + hint(it) + t("separator") + line(it.shown));
         return;
       }
       var label = (it.svg ? t("figure") : "") + t("before") + hint(it);
-      lines.push("", ++number + ". " + label + t("separator") + oneLine(it.original), t("after", { text: oneLine(text(it.node)) }));
+      var now = text(it.node), parts = changedParts(it.original, now);
+      lines.push("", ++number + ". " + label + t("separator") + line(it.original), t("after", { text: line(now) }));
+      if (parts) lines.push(t("changed", { parts: parts.map(function (p) {
+        return t("changedPart", { before: line(p.before), after: line(p.after) });
+      }).join(t("changedJoin")) }));
     });
     noted().forEach(function (it) {
-      lines.push("", ++number + ". " + (it.svg ? t("figure") : "") + t("commentOn", { text: oneLine(text(it.node)) }) + hint(it),
-        t("noteLine", { text: oneLine(it.note) }));
+      lines.push("", ++number + ". " + (it.svg ? t("figure") : "") + t("commentOn", { text: line(it.original) }) + commentPlace(it),
+        t("noteLine", { text: line(it.note) }));
     });
-    if (pageNote) lines.push("", ++number + ". " + t("commentPage"), t("noteLine", { text: oneLine(pageNote) }));
+    if (pageNote) lines.push("", ++number + ". " + t("commentPage"), t("noteLine", { text: line(pageNote) }));
     if (lines.length === head) lines.push("", t("noChanges"));
+    var used = [];
+    if (signs.br) used.push(t("noteBreak"));
+    if (signs.cell) used.push(t("noteCell"));
+    if (used.length) lines.push("", t("noteSigns", { signs: used.join(t("noteJoin")) }));
     return lines.join("\n");
   }
 
@@ -1272,7 +1401,8 @@
       var loc = locationLabel(it);
       if (loc) element("div", "", row, loc).className = "fixwords-location";
       element("span", "", row, t("was")).className = "fixwords-sr";
-      element("del", "", row, oneLine(it.original)).className = "fixwords-text";
+      var was = oneLine(it.deleted ? it.shown : it.original);
+      element("del", "", row, was).className = "fixwords-text";
       var current = it.deleted ? "" : oneLine(text(it.node));
       if (!it.deleted) {
         element("span", "", row, t("now")).className = "fixwords-sr";
@@ -1280,7 +1410,7 @@
       }
       var revert = button(t("rowUndo"), row);
       revert.setAttribute("aria-label", t(it.deleted || current ? "rowLabel" : "rowLabelEmpty", {
-        text: cut(current || oneLine(it.original), 20), where: loc ? t("whereWrap", { where: loc }) : "" }));
+        text: cut(current || was, 20), where: loc ? t("whereWrap", { where: loc }) : "" }));
       revert.addEventListener("click", function () {
         // The next row moves under the pointer: a double click must not revert it too.
         if (Date.now() - revertedAt < 500) return;

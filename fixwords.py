@@ -227,6 +227,23 @@ def occurrence_hint(label):
     return label, None, ''
 
 
+# Where a comment is, when its text occurs once. The target is closed by "）" in Japanese.
+JA_PLACE = r'(コメント（対象：.*）)(?:（項目「.*」）|（見出しの文字）|（見出し「(.*)」の下）)$'
+EN_PLACE = r'(Comment on: .*)(?: \(item “.*”\)| \(a heading\)| \(under “(.*)”\))$'
+CHANGED = re.compile(r'^(?:変更箇所：|Changed:)')
+# The last line of a list that uses the line break or table cell sign.
+SIGNS = re.compile(r'^(?:※ (?:⏎ は改行|｜ はセルの区切り|⏎ は改行、｜ はセルの区切り)です。'
+                   r'|Note: (?:⏎ marks a line break|\| separates table cells|⏎ marks a line break, \| separates table cells)\.)$')
+
+
+def place_hint(label):
+    for hint in (JA_PLACE, EN_PLACE):
+        match = re.match(hint, label)
+        if match:
+            return match[1], match[2] or ''
+    return label, ''
+
+
 # Older pages wrote the Japanese title without the space ("X文言の直し").
 TITLE = re.compile(r'^(.*?) ?文言の直し$|^(?:(.*) )?— Wording changes$')
 VERDICTS = re.compile(r'^(?:判定（\d+件中 \d+件）|Verdicts \(\d+ of \d+\))$')
@@ -275,6 +292,8 @@ def parse_report(text):
         index += 1
         if not line or line in ('（直した箇所はありません）', '(No changes)'):
             continue
+        if SIGNS.match(line):
+            break
         # Verdicts are not wording; skip the block up to the next blank line.
         if VERDICTS.match(line):
             while index < len(body) and body[index]:
@@ -307,8 +326,12 @@ def parse_report(text):
                 raise ValueError(f'unparseable item {number}')
             item.update(kind='edit', before=edit['text'], after=re.sub(r'^(?:新：|After:)\s?', '', value))
             item['hunks'] = split_hunks(item['before'], item['after'])
+            if index < len(body) and CHANGED.match(body[index]):
+                index += 1
         elif note:
             label, item['occurrence'], item['heading'] = occurrence_hint(label)
+            if item['occurrence'] is None:
+                label, item['heading'] = place_hint(label)
             if label in ('コメント（ページ全体）', 'Comment (whole page)'):
                 target = ''
             elif label.startswith('コメント（対象：') and label.endswith('）'):
