@@ -322,12 +322,14 @@
     label = label.replace(/\s+/g, " ").trim();
     // Without {id} or the counts the reader could not tell which card is judged or how far they are.
     var lost = name !== "send" && (old.match(/\{\w+\}/g) || []).some(function (part) { return label.indexOf(part) < 0; });
-    if (!label || label.length > 40 || lost) return;
+    var shown = name === "send" ? label.replace(/ ?[（(]?\{parts\}[）)]?/, "").trim() : label;
+    // The hide button shares one line with the status, so a long label would crush it on a phone.
+    if (!shown || label.length > (name === "hide" ? 10 : 30) || lost) return;
     strings[LABELS[name]] = label;
     if (name !== "send") return;
-    // The steps name the send button.
-    var shown = label.replace(/ ?[（(]?\{parts\}[）)]?/, "").trim();
+    // The steps and the panel name the send button.
     ["stepDestination", "stepTwo"].forEach(function (step) { strings[step] = strings[step].split(strings.sendLabel).join(shown); });
+    strings.sendLabel = shown;
   });
   var markItems = [], markIds = [], marks = Object.create(null);
   if (choices.length) {

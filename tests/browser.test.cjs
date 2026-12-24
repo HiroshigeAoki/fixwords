@@ -1961,12 +1961,13 @@ test('markTap: the page words the bar and the report keeps its own words', async
   for (const name of ['Hand it to the baker', 'Fix more', 'About the whole shelf', 'Take back']) assert.ok(await shown(name), name);
   await p.click('#fixwords-send');
   await p.waitForSelector('#fixwords-panel textarea');
+  assert.equal(await p.locator('#fixwords-panel').getAttribute('aria-label'), 'Hand it to the baker');
   assert.equal(await p.inputValue('#fixwords-panel textarea'), ['Bakery price tags — Wording changes', '', 'Verdicts (1 of 4)', 'Check?: Roll',
     'Unmarked: Loaf, Bun, Pie', '', '1. Before: Roll $2', '   After: Roll $4', '', '2. Comment on: Roll $4', '   Note: Check price'].join('\n'));
   await done(p);
 });
 test('markTap: labels that are unusable or not for the bar are ignored', async () => {
-  const p = await openStyled({ labels: { card: 'No id', status: '{k} done', next: '  ', done: 7, edit: 'x'.repeat(41), comment: ' Say \n it ', before: 'Was', marksHead: 'X', toString: 'Y' } }, '');
+  const p = await openStyled({ labels: { card: 'No id', status: '{k} done', next: '  ', done: 7, edit: 'x'.repeat(31), comment: ' Say \n it ', before: 'Was', marksHead: 'X', toString: 'Y' } }, '');
   await p.locator('article').first().click();
   for (const name of ['Verdict for Roll', 'Verdicts 0/4', 'Next', '✎ Fix wording', 'Say it']) assert.ok(await p.locator('#fixwords-bar').getByText(name, { exact: true }).locator('visible=true').isVisible(), name);
   await done(p);
@@ -1998,5 +1999,48 @@ test('markTap: page CSS sets the colours and the shape of the bar, in dark mode 
     assert.equal(await style('#fixwords-send', 'minHeight'), '60px');
     await done(p);
   }
+});
+test('markTap: the README examples show every choice and stay readable in dark mode', async () => {
+  for (const file of ['README.md', 'README.ja.md']) {
+    const example = require('node:fs').readFileSync(file, 'utf8').match(/### .*markTap[\s\S]*?```html\n([\s\S]*?)```/)[1];
+    const config = JSON.parse(example.match(/content='([^']*)'/)[1]);
+    const p = await openStyled(config, example.match(/<style>([\s\S]*?)<\/style>/)[1], { colorScheme: 'dark' });
+    await p.locator('article').first().click();
+    assert.deepEqual(await p.getByRole('radio').allInnerTexts(), config.marks);
+    await p.getByRole('radio').nth(1).click();
+    const contrast = selector => p.locator(selector).first().evaluate(node => {
+      const light = color => { const c = color.match(/[\d.]+/g).slice(0, 3).map(v => (v /= 255) <= .04045 ? v / 12.92 : ((v + .055) / 1.055) ** 2.4); return .2126 * c[0] + .7152 * c[1] + .0722 * c[2]; };
+      let back = node; while (/^rgba.*, 0\)$/.test(getComputedStyle(back).backgroundColor)) back = back.parentNode;
+      const [a, b] = [light(getComputedStyle(node).color), light(getComputedStyle(back).backgroundColor)].sort((x, y) => y - x);
+      return (a + .05) / (b + .05);
+    });
+    for (const s of ['#fixwords-dock-label', '#fixwords-status', '#fixwords-hide', '#fixwords-dock [aria-checked=true]', '#fixwords-dock [aria-checked=false]']) assert.ok(await contrast(s) >= 4.5, file + s);
+    await p.locator('article').first().click();
+    for (const s of ['#fixwords-send', '#fixwords-reset']) assert.ok(await contrast(s) >= 4.5, file + s);
+    await done(p);
+  }
+});
+test('markTap: labels of the longest accepted length leave the page visible on a phone', async () => {
+  const long = n => '長'.repeat(n), labels = { card: '{id}' + long(26), status: '{k}/{all}' + long(21), hide: long(10), send: long(30) };
+  for (const name of ['edit', 'editDone', 'comment', 'commentEdit', 'reason', 'next', 'done', 'continue', 'pageComment', 'undo']) labels[name] = long(30);
+  const p = await openStyled({ labels }, '', { viewport: { width: 390, height: 844 } });
+  await p.locator('article').first().click();
+  await p.getByRole('radio').first().click();
+  assert.equal(await p.locator('#fixwords-hide').innerText(), long(10));
+  assert.equal(await p.locator('#fixwords-dock > button').first().innerText(), long(30));
+  const fits = async () => assert.ok((await p.locator('#fixwords-bar').boundingBox()).height < 844 * .55, String((await p.locator('#fixwords-bar').boundingBox()).height));
+  await fits();
+  await p.locator('article').first().click();
+  await fits();
+  assert.ok(await p.evaluate(() => document.documentElement.scrollWidth <= 390));
+  await done(p);
+  const q = await openStyled({ labels: { hide: long(11), edit: long(31), send: '（{parts}）' } }, '');
+  assert.equal(await q.locator('#fixwords-title').innerText(), '✎ Fix wording');
+  await q.locator('article').first().click();
+  assert.equal(await q.locator('#fixwords-hide').innerText(), 'Hide');
+  await q.getByRole('radio').first().click();
+  await q.locator('article').first().click();
+  assert.equal(await q.locator('#fixwords-send').innerText(), 'Send results (Verdicts 1/4)');
+  await done(q);
 });
 });
