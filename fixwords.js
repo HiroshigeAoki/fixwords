@@ -652,6 +652,7 @@
     ".fixwords-selected{outline:3px dashed currentColor;outline-offset:5px}.fixwords-selected.fixwords-marked{outline:3px dashed currentColor;outline-offset:6px;box-shadow:0 0 0 4px var(--fixwords-color),inset 0 0 0 100vmax color-mix(in srgb,var(--fixwords-color) 12%,transparent)}" +
     ".fixwords-selected>.fixwords-stamp{box-shadow:0 0 0 2px white,0 0 0 5px #2563eb}" +
     "#fixwords-dock{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px;overflow-wrap:anywhere;font-size:14px}" +
+    "#fixwords-dock:not([hidden])+#fixwords-content{margin-top:8px}" +
     "#fixwords-dock-label,#fixwords-choices{grid-column:1/-1}#fixwords-dock-label{color:var(--muted)}" +
     "#fixwords-choices{display:grid;grid-template-columns:repeat(auto-fit,minmax(90px,1fr));gap:6px;grid-auto-rows:1fr}" +
     "#fixwords-dock button{width:auto;margin:0;border:1px solid var(--muted);padding:4px;line-height:1.2;white-space:normal;overflow-wrap:anywhere}" +
@@ -703,6 +704,12 @@
   function following() {
     return markItems.slice(markItems.indexOf(selected) + 1).filter(function (m) { return shown(m.node); })[0] || null;
   }
+  function lift(card, reveal) {
+    var rect = card.node.getBoundingClientRect(), over = bar.getBoundingClientRect(), move = 0;
+    if (rect.right > over.left && rect.bottom > over.top - 14) move = Math.max(0, Math.min(rect.top - 20, rect.bottom - over.top + 14));
+    if (reveal && rect.top < 20) move = rect.top - 20;
+    if (move) window.scrollBy({ top: move, behavior: "instant" });
+  }
   // A tap only lifts the card clear of the bar; Next (reveal) also brings a card that is off screen into view.
   function selectCard(card, reveal) {
     if (editing || noteInput) setEditing(false);
@@ -711,17 +718,16 @@
     paintMarks(); hideSheet(); persist(); placePins();
     if (!card) return;
     if (reveal) card.node.scrollIntoView({ block: "nearest", behavior: "instant" });
-    var rect = card.node.getBoundingClientRect(), over = bar.getBoundingClientRect(), move = 0;
-    if (rect.right > over.left && rect.bottom > over.top - 14) move = Math.max(0, Math.min(rect.top - 20, rect.bottom - over.top + 14));
-    if (reveal && rect.top < 20) move = rect.top - 20;
-    if (move) window.scrollBy({ top: move, behavior: "instant" });
+    lift(card, reveal);
   }
   function pickChoice(i) {
-    var choice = choices[i];
+    var choice = choices[i], short = content.hidden;
     setMark(selected.id, marks[selected.id] === choice ? "" : choice);
+    // The send button makes the bar taller.
+    if (short && !content.hidden) lift(selected);
   }
   if (markTap) {
-    dock = element("div", "dock", bar);
+    dock = element("div", "dock"); bar.insertBefore(dock, content);
     dockLabel = element("div", "dock-label", dock);
     var group = element("div", "choices", dock);
     group.setAttribute("role", "radiogroup"); group.setAttribute("aria-labelledby", dockLabel.id);
@@ -845,7 +851,8 @@
     if (idle) bar.setAttribute("data-idle", ""); else bar.removeAttribute("data-idle");
     start.hidden = !idle; status.hidden = idle;
     if (markTap) renderDock();
-    content.hidden = idle || !!selected; guide.hidden = !editing || all > 0; reset.hidden = !all;
+    // With a card selected only its choices show, until every item is judged: then the way to send must be in sight.
+    content.hidden = idle || (!!selected && !(pending && k === markIds.length)); secondary.hidden = !!selected; guide.hidden = !editing || all > 0; reset.hidden = !all;
     pageBtn.hidden = idle; if (pageNote) pageBtn.setAttribute("data-noted", ""); else pageBtn.removeAttribute("data-noted");
     toggle.textContent = editing ? t("stop") : t("continue");
     toggle.setAttribute("aria-pressed", editing ? "true" : "false");
@@ -1411,6 +1418,7 @@
   }, true);
   send.addEventListener("click", function () {
     finishSvg(false, false); finishNote(false, false);
+    if (selected) selectCard(null);
     if (!total()) { status.style.opacity = ".25"; window.setTimeout(function () { status.style.opacity = "1"; }, 180); return; }
     if (busy) return; busy = true; render();
     // Desktop browsers also expose Web Share, but a copy is what people there expect; the sheet still offers sharing.

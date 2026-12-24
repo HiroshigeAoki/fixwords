@@ -2011,6 +2011,40 @@ test('markTap: the page words the bar and the report keeps its own words', async
     'Unmarked: Loaf, Bun, Pie', '', '1. Before: Roll $2', '   After: Roll $4', '', '2. Comment on: Roll $4', '   Note: Check price'].join('\n'));
   await done(p);
 });
+test('markTap: once every item is judged the bar offers sending, until the list is sent', async () => {
+  const p = await open('marks-tap', { viewport: { width: 390, height: 844 }, permissions: ['clipboard-read', 'clipboard-write'] });
+  const send = p.locator('#fixwords-send'), cards = p.locator('article');
+  // Judged out of order, so the last verdict is not on the last card. The two Roll cards share one.
+  for (const i of [0, 1, 3]) {
+    await cards.nth(i).locator('.fixwords-stamp').click();
+    await p.getByRole('radio').first().click();
+    assert.equal(await send.isVisible(), false);
+  }
+  await cards.last().locator('.fixwords-stamp').click();
+  await p.getByRole('radio').first().click();
+  assert.equal(await send.isVisible(), true);
+  assert.equal(await p.locator('#fixwords-reset').isVisible(), false);
+  const box = async l => l.evaluate(n => { const r = n.getBoundingClientRect(); return { top: r.top, bottom: r.bottom }; });
+  assert.ok((await box(send)).top >= (await box(p.locator('#fixwords-dock'))).bottom, 'send comes after the choices');
+  assert.ok((await box(cards.last())).bottom <= (await box(p.locator('#fixwords-bar'))).top, 'the card stays clear of the taller bar');
+  // Taking a verdict back takes the button away again.
+  await p.getByRole('radio').first().click();
+  assert.equal(await send.isVisible(), false);
+  await p.getByRole('radio').first().click();
+  // Sending from an open edit ends the edit and opens the usual panel.
+  await p.locator('#fixwords-dock').getByText('Fix wording').click();
+  await send.click();
+  await p.locator('#fixwords-panel').waitFor();
+  assert.match(await p.evaluate(() => navigator.clipboard.readText()), /Verdicts \(4 of 4\)/);
+  assert.equal(await p.locator('.fixwords-selected').count(), 0);
+  assert.equal(await p.locator('body.fixwords-editing').count(), 0);
+  // Already sent: looking at a card does not ask for it again; a new verdict does.
+  await cards.nth(1).locator('.fixwords-stamp').click();
+  assert.equal(await send.isVisible(), false);
+  await p.getByRole('radio').nth(1).click();
+  assert.equal(await send.isVisible(), true);
+  await done(p);
+});
 test('markTap: labels that are unusable or not for the bar are ignored', async () => {
   const p = await openStyled({ labels: { card: 'No id', status: '{k} done', next: '  ', done: 7, edit: 'x'.repeat(31), comment: ' Say \n it ', before: 'Was', marksHead: 'X', toString: 'Y' } }, '');
   await p.locator('article').first().click();
