@@ -131,7 +131,7 @@ The item's own text stays editable and commentable. **Undo all** also clears the
 ### Wording and look of the `markTap` bar
 
 Whoever writes the page, an AI included, chooses the bar's wording and design to suit the page. Anything left out keeps
-its default.
+its default. The example only shows the syntax: design the wording, colours and shapes from the page itself, and do not copy these values.
 
 ```html
 <meta name="fixwords" content='{"marks": ["Same as tag", "Different"], "markTap": true,
