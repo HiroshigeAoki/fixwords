@@ -2193,10 +2193,12 @@ test('markSwipe: a card that scrolls inside the body or is wider than the screen
   await done(p);
   p = await openSwipe(two('<pre>' + 'loaf '.repeat(30) + '</pre>'));
   await swipe(p, [300, 100], [100, 100]);
-  assert.ok(await p.evaluate(() => scrollX + visualViewport.offsetLeft) > 50);
+  assert.ok(await p.locator('article').first().evaluate(a => a.scrollLeft) > 50);
+  // The buttons stay on the screen.
+  assert.equal(await p.evaluate(() => innerWidth), 390);
   assert.equal(await storedMarks(p), undefined);
   assert.equal(await p.locator('[data-arrow]').count(), 0);
-  await p.getByRole('radio', { name: 'Same' }).evaluate(b => b.click());
+  await p.getByRole('radio', { name: 'Same' }).tap();
   await nextCard(p, '2');
   assert.equal(await p.locator('[data-arrow]').count(), 3);
   await done(p);
@@ -2256,7 +2258,7 @@ test('markSwipe: what appears, grows or opens after a card is shown is not answe
   await done(p);
   p = await openSwipe('<article data-fixwords-mark="1"><pre>' + 'loaf '.repeat(30) + '</pre></article>', inner);
   await swipe(p, [300, 100], [100, 100]);
-  assert.ok(await p.evaluate(() => document.body.scrollLeft) > 50);
+  assert.ok(await p.locator('article').evaluate(a => a.scrollLeft) > 50);
   assert.equal(await storedMarks(p), undefined);
   await done(p);
 });
@@ -2310,6 +2312,31 @@ test('markSwipe: on a phone a short card fills the space above the bar and leave
     assert.deepEqual(await p.locator('article').evaluateAll(all => all.map(a => a.style.minHeight)), ['20px', '']);
     await done(p);
   }
+});
+test('markSwipe: a page as high as the screen and a long address keep every swipe', async () => {
+  for (const style of ['body{margin:0;min-height:100vh}', 'html{height:100%}body{margin:0;min-height:100%}', 'body{margin:8px;min-height:100dvh}main{min-height:100px;margin:20px}']) {
+    const p = await openSwipe('<main><article data-fixwords-mark="1"><p>https://example.com/' + 'bun'.repeat(40) + '</p></article><article data-fixwords-mark="2"><p>Loaf</p></article></main>', style);
+    await p.evaluate(() => { window.failed = []; addEventListener('error', e => failed.push(e.message)); });
+    const size = await p.evaluate(() => [innerWidth, document.querySelector('html').getAttribute('data-fixwords-swipe')].join());
+    if (/margin:0;min/.test(style)) {
+      assert.equal(size, '390,up');
+      await swipe(p, [200, 400], [200, 200]);
+    } else await swipe(p, [100, 400], [300, 400]);
+    await nextCard(p, '2');
+    assert.deepEqual(await p.evaluate(() => failed), []);
+    await done(p);
+  }
+});
+test('markSwipe: two tabs of one page keep each other\'s answers', async () => {
+  const p = await openSwipe([1, 2, 3, 4, 5].map(i => '<article data-fixwords-mark="' + i + '"><p>Bun ' + i + '</p></article>').join(''));
+  await swipe(p, [100, 200], [300, 200]);
+  await nextCard(p, '2');
+  // What another tab leaves in the storage. The tab that writes gets no event, like one the phone has put to sleep.
+  await p.evaluate(() => { const map = JSON.parse(localStorage.getItem('fixwords:' + location.pathname)); map.marks = { 1: 'Same', 3: 'Unsure', 4: 'Different' }; localStorage.setItem('fixwords:' + location.pathname, JSON.stringify(map)); });
+  await swipe(p, [300, 200], [100, 200]);
+  await nextCard(p, '5');
+  assert.deepEqual(await storedMarks(p), { 1: 'Same', 2: 'Different', 3: 'Unsure', 4: 'Different' });
+  await done(p);
 });
 test('markSwipe: a swipe that starts on a link does not follow it, and a tap does', async () => {
   const p = await open('marks-swipe', phone);

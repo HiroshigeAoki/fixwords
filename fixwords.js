@@ -551,12 +551,22 @@
     if (edit) writeBack(it, edit.t);
   });
 
-  if (saved && saved.v === 1 && saved.marks && typeof saved.marks === "object" && !Array.isArray(saved.marks)) {
+  function readMarks(from) {
+    marks = Object.create(null);
+    if (!from.marks || typeof from.marks !== "object" || Array.isArray(from.marks)) return;
     markIds.forEach(function (id) {
-      var value = Object.prototype.hasOwnProperty.call(saved.marks, id) ? saved.marks[id] : null;
+      var value = Object.prototype.hasOwnProperty.call(from.marks, id) ? from.marks[id] : null;
       if (typeof value === "string" && choices.indexOf(value) >= 0) marks[id] = value;
     });
-    paintMarks();
+  }
+  if (saved && saved.v === 1) { readMarks(saved); paintMarks(); }
+  // The page may be open in a second tab, whose answers this one must not overwrite.
+  var stored = true;
+  function syncMarks() {
+    var now = null;
+    if (!markSwipe || !stored) return;
+    try { now = JSON.parse(localStorage.getItem(KEY) || "null"); } catch (e) { /* Storage is optional. */ }
+    if (now && now.v === 1) readMarks(now);
   }
   function markCount() { return Object.keys(marks).length; }
 
@@ -593,7 +603,7 @@
       markIds.forEach(function (id) { if (marks[id]) map.marks[id] = marks[id]; });
     }
     if (sent) map.sent = sent;
-    try { localStorage.setItem(KEY, JSON.stringify(map)); } catch (e) { /* private mode: edits last until reload */ }
+    try { localStorage.setItem(KEY, JSON.stringify(map)); stored = true; } catch (e) { stored = false; /* private mode: edits last until reload */ }
     render();
   }
   function oneLine(s) { return s.replace(/\n/g, t("lineSeparator")).replace(/\u0001/g, t("cellSeparator")); }
@@ -718,6 +728,7 @@
   }
 
   function setMark(id, choice, node, button) {
+    syncMarks();
     if (choice) marks[id] = choice; else delete marks[id];
     paintMarks(); hideSheet(); persist();
     if (markTap || noteChoices.indexOf(choice) < 0) return;
@@ -815,7 +826,9 @@
     "html[data-fixwords-swipe] .fixwords-stamp:empty,html[data-fixwords-dragging] .fixwords-note-pin{display:none!important}" +
     // On a phone the card takes the whole width; the elements around it only add empty space there.
     "@media(max-width:600px){[data-fixwords-frame]{box-sizing:border-box!important;width:auto!important;min-width:0!important;max-width:none!important;margin:0!important}" +
-    "[data-fixwords-frame=around],[data-fixwords-frame=block]{padding:0!important;border:0!important}[data-fixwords-frame=block]{display:block!important}[data-fixwords-frame=card]{margin:8px!important}}" +
+    "[data-fixwords-frame=around],[data-fixwords-frame=block]{padding:0!important;border:0!important}[data-fixwords-frame=block]{display:flow-root!important}" +
+    // Content wider than the phone scrolls inside the card, so that the bar stays on the screen.
+    "[data-fixwords-frame=card]{margin:8px!important;overflow-x:auto!important;overflow-wrap:anywhere}}" +
     "html[data-fixwords-swipe] #fixwords-dock{grid-template-columns:repeat(4,minmax(0,1fr))}html[data-fixwords-swipe] #fixwords-choices{grid-template-columns:repeat(var(--fixwords-columns),minmax(0,1fr))}" +
     "html[data-fixwords-swipe] #fixwords-choices button{min-height:52px;font-size:15px;font-weight:600}#fixwords-choices button[data-arrow]:before{content:attr(data-arrow) ' '}#fixwords-dock button:disabled{opacity:.45;cursor:default}}";
   // Every colour can be set by the page, for light and dark alike: --accent is --fixwords-accent there.
@@ -1645,7 +1658,7 @@
   // Swiping right, left and up gives the first, second and third choice.
   var ARROWS = ["→", "←", "↑"], deck = [], trail = [], away = [], frame = [], filled = null, drag = null, swiped = 0, springing = 0, canUp = false, free = false;
   // The page may grow inside a scrolling element without the body changing its size.
-  var cardSize = typeof ResizeObserver !== "undefined" ? new ResizeObserver(fitSwipe) : null;
+  var cardSize = typeof ResizeObserver !== "undefined" ? new ResizeObserver(fitSoon) : null;
   var toward = markSwipe ? element("div", "toward", document.body) : null;
   if (markSwipe) { toward.hidden = true; toward.setAttribute("aria-hidden", "true"); }
   function calm() { return window.matchMedia("(prefers-reduced-motion:reduce)").matches; }
@@ -1679,7 +1692,7 @@
     var kinds = [];
     for (node = card.node; node && node !== document.documentElement; node = node.parentElement) {
       frame.push(node);
-      kinds.push(node === card.node ? "card" : /flex|grid/.test(getComputedStyle(node).display) ? "block" : "around");
+      kinds.push(node === card.node ? "card" : /^(block|flow-root|list-item|flex|grid)$/.test(getComputedStyle(node).display) ? "block" : "around");
     }
     frame.forEach(function (node, i) { node.setAttribute("data-fixwords-frame", kinds[i]); });
   }
@@ -1693,6 +1706,8 @@
     for (var node = filled.node.parentElement; node; node = node.parentElement) top += node.scrollTop;
     style.setProperty("min-height", Math.max(/px$/.test(own) ? parseFloat(own) : 0, Math.floor(root.clientHeight - top - room - 8)) + "px", "important");
   }
+  // Resizing the card inside its own observer would raise an error event on the page.
+  function fitSoon() { window.requestAnimationFrame(fitSwipe); }
   // A swipe is an answer only where it does not move the page: up when nothing can scroll, sideways when nothing is wider
   // than the screen. On a longer or wider card it is how the reader reads on.
   function fitSwipe() {
@@ -1881,9 +1896,12 @@
       else if (e.key === "Backspace") { e.preventDefault(); stepBack(); }
       else if (e.key === "Escape") { e.preventDefault(); stopSwipe(selected, true); }
     });
+    var refresh = function () { if (document.visibilityState !== "hidden" && !leaving) { syncMarks(); paintMarks(); render(); } };
+    ["storage", "focus", "pageshow"].forEach(function (name) { window.addEventListener(name, refresh); });
+    document.addEventListener("visibilitychange", refresh);
     window.addEventListener("resize", function () { if (swiping && !leaving) isolate(selected); fitSwipe(); });
     if (window.visualViewport) window.visualViewport.addEventListener("resize", fitSwipe);
-    if (typeof ResizeObserver !== "undefined") new ResizeObserver(fitSwipe).observe(document.body);
+    if (typeof ResizeObserver !== "undefined") new ResizeObserver(fitSoon).observe(document.body);
   }
   setEditing(false);
   setClosed(closed);
