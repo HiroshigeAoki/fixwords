@@ -330,6 +330,42 @@ class LearnTest(unittest.TestCase):
                     self.assertEqual([(r['occurrence'], r['heading']) for r in rows], [([1, 2], heading)] * 2)
                     self.assertEqual((rows[0]['before'], rows[1]['target']), (quoted, quoted))
 
+    def test_new_list_form(self):
+        # Use the script's own translations so report wording cannot silently drift.
+        source = (ROOT / 'fixwords.js').read_text()
+        strings = json.JSONDecoder().raw_decode(source.split('var STRINGS = ', 1)[1])[0]
+        for lang in ('ja', 'en'):
+            t = strings[lang]
+            changed = t['changed'].format(parts=t['changedJoin'].join(
+                t['changedPart'].format(before=b, after=a) for b, a in (('a', 'b'), ('c', 'd'))))
+            item, own = t['itemPlace'].format(id='R-1 (x)'), t['headingSelf']
+            under = t['underHeading'].format(heading='Fees (tax) “a” 「b」')
+            # Targets and notes that look like the hints or the closing note themselves.
+            tricky = 'see' + item + own + t['underHeading'].format(heading='Old') + 'end'
+            signs = [t['noteBreak'], t['noteCell'], t['noteJoin'].join((t['noteBreak'], t['noteCell']))]
+            for closing in (t['noteSigns'].format(signs=sign) for sign in signs):
+                with self.subTest(lang=lang, closing=closing):
+                    lines = [t['reportTitle'].format(title='Garden'), '',
+                             '1. ' + t['before'] + t['separator'] + 'Old⏎line', t['after'].format(text='New⏎line'), changed, '']
+                    targets = [(tricky, item, ''), ('Payment', own, ''), ('Cards', under, 'Fees (tax) “a” 「b」'),
+                               (tricky, under, 'Fees (tax) “a” 「b」'), ('Top', '', ''), (closing, item, '')]
+                    for number, (target, hint, _) in enumerate(targets, 2):
+                        lines += [f'{number}. ' + t['commentOn'].format(text=target) + hint, t['noteLine'].format(text=closing), '']
+                    lines += [closing, 'thank you']
+                    rows = fw.parse_report('\n'.join(lines))
+                    self.assertEqual((rows[0]['before'], rows[0]['after']), ('Old⏎line', 'New⏎line'))
+                    self.assertEqual([(r['target'], r['heading'], r['occurrence'], r['note']) for r in rows[1:]],
+                                     [(target, heading, None, closing) for target, _, heading in targets])
+            # With an occurrence hint the target is taken as it is.
+            hint = t['occurrence'].format(index=1, total=2, heading='')
+            row = fw.parse_report(t['reportTitle'].format(title='Garden') + '\n\n1. '
+                                  + t['commentOn'].format(text=tricky + own) + hint + '\n' + t['noteLine'].format(text='Why'))[0]
+            self.assertEqual((row['target'], row['occurrence']), (tricky + own, [1, 2]))
+
+    def test_old_list_still_parses(self):
+        rows = fw.parse_report('庭 文言の直し\n\n1. 元：一 ／ 二\n   新：三\n\n2. コメント（対象：x（見出しの文字））\n   内容：短く')
+        self.assertEqual([(r['before'], r['target'], r['heading']) for r in rows], [('一 ／ 二', '', ''), ('', 'x（見出しの文字）', '')])
+
     def test_title_without_space(self):
         rows = fw.parse_report('架空レポート文言の直し\n\n1. 元：出来る\n   新：できる')
         self.assertEqual(rows[0]['doc'], '架空レポート')
