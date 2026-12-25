@@ -803,11 +803,12 @@
     "@media(max-width:600px){#fixwords-choices{grid-template-columns:repeat(2,minmax(0,1fr))}}";
   if (markSwipe) css.textContent +=
     "#fixwords-bar #fixwords-swipe{width:100%;min-height:48px;margin-bottom:8px;background:var(--accent);color:var(--accent-ink);font-size:16px;font-weight:600}" +
-    "#fixwords-bar #fixwords-swipe:not([hidden])+#fixwords-send{border:1px solid var(--accent);background:var(--surface);color:var(--accent)}#fixwords-bar #fixwords-swipe:not([hidden])+#fixwords-send[aria-disabled=true]{border-color:var(--edge);color:var(--muted)}" +
+    "#fixwords-bar #fixwords-swipe:not([hidden]):not([data-back])+#fixwords-send{border:1px solid var(--accent);background:var(--surface);color:var(--accent)}#fixwords-bar #fixwords-swipe:not([hidden]):not([data-back])+#fixwords-send[aria-disabled=true]{border-color:var(--edge);color:var(--muted)}" +
+    "#fixwords-bar #fixwords-swipe[data-back]{border:1px solid var(--accent);background:var(--surface);color:var(--accent)}" +
     "#fixwords-toward{position:fixed;left:50%;top:24px;z-index:2147483001;transform:translateX(-50%);box-sizing:border-box;max-width:calc(100vw - 32px);padding:8px 20px;border:3px solid var(--fixwords-color);border-radius:999px;background:white;color:var(--fixwords-color);font:700 20px/1.4 'Hiragino Sans','Yu Gothic','Noto Sans CJK JP',sans-serif;pointer-events:none}" +
     "#fixwords-toward[data-far]{background:var(--fixwords-color);color:var(--fixwords-mark-ink,white)}#fixwords-toward[hidden]{display:none}" +
     "@media screen{[data-fixwords-away]{display:none!important}" +
-    "html[data-fixwords-swipe]{overflow-x:clip}@media(pointer:coarse){html[data-fixwords-swipe] body{overflow-x:clip}}" +
+    "html[data-fixwords-dragging]{overflow-x:clip}@media(pointer:coarse){html[data-fixwords-dragging] body{overflow-x:clip}}" +
     // The browser keeps the gestures named here; the others reach the page as a swipe.
     "html[data-fixwords-swipe=side],html[data-fixwords-swipe=side] .fixwords-selected{touch-action:pan-y pinch-zoom}html[data-fixwords-swipe=up],html[data-fixwords-swipe=up] .fixwords-selected{touch-action:pinch-zoom}" +
     "html[data-fixwords-swipe] .fixwords-selected:not(.fixwords-marked){outline:none}html[data-fixwords-swipe] .fixwords-selected.fixwords-marked{outline:4px solid var(--fixwords-color);outline-offset:0}" +
@@ -1015,7 +1016,13 @@
     content.hidden = idle || !!selected; guide.hidden = !editing || all > 0; reset.hidden = !all;
     pageBtn.hidden = idle; if (pageNote) pageBtn.setAttribute("data-noted", ""); else pageBtn.removeAttribute("data-noted");
     toggle.textContent = t(editing ? "stop" : all ? "continue" : "startIdle");
-    if (markSwipe) startCards.hidden = editing || k === markIds.length;
+    if (markSwipe && !swiping) {
+      // After the last card the button takes its answer back.
+      var open = markItems.some(function (m) { return !marks[m.id] && shown(m.node); });
+      startCards.hidden = editing || !(open || trail.length);
+      startCards.textContent = t(open ? "swipeStart" : "swipeBack");
+      if (open) startCards.removeAttribute("data-back"); else startCards.setAttribute("data-back", "");
+    }
     toggle.setAttribute("aria-pressed", editing ? "true" : "false");
     if (choices.length || d) {
       var v = { k: k, all: markIds.length, n: e, d: d, m: m };
@@ -1107,7 +1114,7 @@
 
   function placeDeletedTags() {
     var tagged = blocks.filter(function (b) {
-      if (!b.deleted || covered(b) || closed || !b.node.getClientRects().length) { if (b.tag) { b.tag.remove(); b.tag = null; } return false; }
+      if (!b.deleted || covered(b) || closed || (swiping && !b.node.getClientRects().length)) { if (b.tag) { b.tag.remove(); b.tag = null; } return false; }
       if (!b.tag) {
         b.tag = button(t("deletedTag"), document.body); b.tag.className = "fixwords-deleted-tag";
         b.tag.addEventListener("click", function () {
@@ -1633,33 +1640,44 @@
   // The card view: the page shows one unanswered card at a time, and an answer brings the next one. Everything else is
   // only hidden, so the verdicts, the saved state and the list are the same as without it.
   // Swiping right, left and up gives the first, second and third choice.
-  var ARROWS = ["→", "←", "↑"], deck = [], trail = [], away = [], drag = null, swiped = 0, springing = 0, canUp = false, zoomed = false;
+  var ARROWS = ["→", "←", "↑"], deck = [], trail = [], away = [], drag = null, swiped = 0, springing = 0, canUp = false, free = false;
   var toward = markSwipe ? element("div", "toward", document.body) : null;
   if (markSwipe) { toward.hidden = true; toward.setAttribute("aria-hidden", "true"); }
   function calm() { return window.matchMedia("(prefers-reduced-motion:reduce)").matches; }
   function isolate(card) {
     away.forEach(function (node) { node.removeAttribute("data-fixwords-away"); });
     away = [];
-    for (var node = card && card.node; node && node !== document.body; node = node.parentElement) {
-      Array.prototype.forEach.call(node.parentElement.children, function (other) {
-        // The head of a table still explains its row.
-        if (other === node || /^fixwords-/.test(other.id) || other.matches(".fixwords-note-pin,.fixwords-deleted-tag,thead,caption,colgroup")) return;
-        other.setAttribute("data-fixwords-away", ""); away.push(other);
-      });
+    function add(other) {
+      // The head of a table still explains its row.
+      if (/^fixwords-/.test(other.id) || other.matches(".fixwords-note-pin,.fixwords-deleted-tag,thead,caption,colgroup,dialog,[popover]")) return;
+      // What the page itself does not show yet may be a window that the card opens, and an empty drawing may hold parts of others.
+      var style = getComputedStyle(other);
+      if (style.display === "none" || (style.visibility === "hidden" && style.position === "fixed") ||
+          (isSvg(other) && !other.getBoundingClientRect().height)) return;
+      if (other.querySelector("dialog,[popover]")) Array.prototype.forEach.call(other.children, add);
+      else away.push(other);
     }
+    for (var node = card && card.node; node && node !== document.body; node = node.parentElement) {
+      Array.prototype.forEach.call(node.parentElement.children, function (other) { if (other !== node) add(other); });
+    }
+    away.forEach(function (node) { node.setAttribute("data-fixwords-away", ""); });
   }
-  // An upward swipe is an answer only when nothing on the page can scroll: on a longer card it is how the reader reads on.
+  // A swipe is an answer only where it does not move the page: up when nothing can scroll, sideways when nothing is wider
+  // than the screen. On a longer or wider card it is how the reader reads on.
   function fitSwipe() {
-    if (!swiping) return;
-    var root = document.scrollingElement || document.documentElement;
+    var root = document.scrollingElement || document.documentElement, html = document.documentElement;
+    if (!swiping || html.hasAttribute("data-fixwords-dragging")) return;
     canUp = root.scrollHeight <= root.clientHeight + 1;
-    for (var node = selected.node; canUp && node && node !== root && node !== document.body; node = node.parentElement) {
+    for (var node = selected.node; canUp && node && node !== root; node = node.parentElement) {
       if (node.scrollHeight > node.clientHeight + 1 && /auto|scroll/.test(getComputedStyle(node).overflowY)) canUp = false;
     }
     // Zoomed in, a sideways drag moves the view.
-    zoomed = !!window.visualViewport && window.visualViewport.scale > 1.01;
-    document.documentElement.setAttribute("data-fixwords-swipe", zoomed ? "zoomed" : canUp ? "up" : "side");
-    if (choices.length > 2) { if (canUp) radios[2].setAttribute("data-arrow", ARROWS[2]); else radios[2].removeAttribute("data-arrow"); }
+    free = root.scrollWidth > root.clientWidth + 1 || (!!window.visualViewport && window.visualViewport.scale > 1.01);
+    if (free) canUp = false;
+    html.setAttribute("data-fixwords-swipe", free ? "free" : canUp ? "up" : "side");
+    radios.forEach(function (b, i) {
+      if (i < 2 ? !free : i === 2 && canUp) b.setAttribute("data-arrow", ARROWS[i]); else b.removeAttribute("data-arrow");
+    });
   }
   function settle() {
     window.clearTimeout(springing); springing = 0; drag = null; toward.hidden = true;
@@ -1683,8 +1701,7 @@
     group.style.setProperty("--fixwords-columns", Math.min(3, choices.length));
     order.forEach(function (i) {
       if (!radios[i]) return;
-      group.appendChild(radios[i]);
-      if (on && i < 2) radios[i].setAttribute("data-arrow", ARROWS[i]); else radios[i].removeAttribute("data-arrow");
+      group.appendChild(radios[i]); radios[i].removeAttribute("data-arrow");
     });
     if (on) dockLabel.setAttribute("aria-live", "polite"); else dockLabel.removeAttribute("aria-live");
   }
@@ -1699,6 +1716,7 @@
   function stopSwipe(card, focus) {
     if (!swiping) return;
     window.clearTimeout(leaving); leaving = 0;
+    if (card) trail = [];
     settle(); isolate(null); swiping = tucked = false; arrange(false);
     document.documentElement.removeAttribute("data-fixwords-swipe");
     selectCard(null);
@@ -1752,13 +1770,19 @@
     springing = window.setTimeout(settle, 160);
   }
   if (markSwipe) {
-    startCards.addEventListener("click", function () { startSwipe(); if (swiping) radios[1 % radios.length].focus({ preventScroll: true }); });
+    // A section the reader opens may hold unanswered cards.
+    document.addEventListener("toggle", function () { if (!swiping) render(); }, true);
+    startCards.addEventListener("click", function () {
+      if (startCards.hasAttribute("data-back")) { setEditing(false); swiping = true; arrange(true); stepBack(); }
+      else startSwipe();
+      if (swiping) radios[1 % radios.length].focus({ preventScroll: true });
+    });
     document.addEventListener("pointerdown", function (e) {
       swiped = 0;
       if (!swiping || leaving) return;
       if (drag) return release();
       // A mouse selects text, and the strip at each edge of the screen belongs to the phone's back gesture.
-      if (!e.isPrimary || e.pointerType === "mouse" || noteInput || zoomed || e.clientX < 24 || e.clientX > window.innerWidth - 24 ||
+      if (!e.isPrimary || e.pointerType === "mouse" || noteInput || free || e.clientX < 24 || e.clientX > window.innerWidth - 24 ||
           (e.target.closest && e.target.closest("#fixwords-bar,#fixwords-handle,#fixwords-note-editor,.fixwords-note-pin,.fixwords-deleted-tag,input,textarea,select,audio,video"))) return;
       settle();
       drag = { id: e.pointerId, x: e.clientX, y: e.clientY, time: e.timeStamp, axis: "", move: 0, choice: 0 };
@@ -1796,11 +1820,11 @@
       swiped = 0;
     }, true);
     document.addEventListener("keydown", function (e) {
-      if (!swiping || e.defaultPrevented || composing(e) || e.ctrlKey || e.metaKey || e.altKey || e.shiftKey ||
+      if (!swiping || noteInput || e.defaultPrevented || composing(e) || e.ctrlKey || e.metaKey || e.altKey || e.shiftKey ||
           e.target.isContentEditable || e.target.closest("input,textarea,select,audio,video")) return;
       var i = { ArrowRight: 0, ArrowLeft: 1, ArrowUp: 2 }[e.key];
       if (/^[1-6]$/.test(e.key)) i = +e.key - 1;
-      if (e.key === "ArrowUp" && !canUp) return;
+      if (e.key === "ArrowUp" ? !canUp : free && /^Arrow/.test(e.key)) return;
       var answer = i !== undefined && !!choices[i];
       // A key held down answers one card, not the whole deck.
       if (e.repeat) { if (answer || e.key === "Backspace" || (e.key === "Enter" && bar.contains(e.target))) e.preventDefault(); return; }

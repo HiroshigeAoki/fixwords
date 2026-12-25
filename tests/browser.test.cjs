@@ -2172,6 +2172,69 @@ test('markSwipe: with reduced motion the card stays still, and a double tap answ
   assert.deepEqual(await storedMarks(p), { 'Cake 1': 'Same', 'Cake 2': 'Same' });
   await done(p);
 });
+async function openSwipe(body, style = '') {
+  const p = await open('marks-swipe', phone);
+  await p.route('**/cards.html', route => route.fulfill({ contentType: 'text/html; charset=utf-8', body:
+    '<!doctype html><html lang="en"><meta name="viewport" content="width=device-width, initial-scale=1"><meta name="fixwords" content=\'{"marks":["Same","Different","Unsure"],"markSwipe":true}\'>' +
+    '<style>' + style + '</style><body>' + body + '<script src="/fixwords.js"></script></body></html>' }));
+  await p.goto(env.base + '/cards.html');
+  // On a page wider than the phone, Playwright cannot tap the bar.
+  await oneByOne(p).evaluate(b => b.click());
+  return p;
+}
+test('markSwipe: a card that scrolls inside the body or is wider than the screen is read on, not answered', async () => {
+  const two = text => '<article data-fixwords-mark="1">' + text + '</article><article data-fixwords-mark="2"><p>Bun</p></article>';
+  let p = await openSwipe(two('<p>Loaf</p>'.repeat(60)), 'html{height:100%;overflow:hidden}body{height:100%;margin:0;overflow:auto}');
+  await swipe(p, [200, 500], [200, 150]);
+  assert.ok(await p.evaluate(() => document.body.scrollTop) > 100);
+  assert.equal(await storedMarks(p), undefined);
+  await swipe(p, [100, 300], [300, 300]);
+  await nextCard(p, '2');
+  await done(p);
+  p = await openSwipe(two('<pre>' + 'loaf '.repeat(30) + '</pre>'));
+  await swipe(p, [300, 100], [100, 100]);
+  assert.ok(await p.evaluate(() => scrollX + visualViewport.offsetLeft) > 50);
+  assert.equal(await storedMarks(p), undefined);
+  assert.equal(await p.locator('[data-arrow]').count(), 0);
+  await p.getByRole('radio', { name: 'Same' }).evaluate(b => b.click());
+  await nextCard(p, '2');
+  assert.equal(await p.locator('[data-arrow]').count(), 3);
+  await done(p);
+});
+test('markSwipe: windows that a card opens stay usable', async () => {
+  const p = await openSwipe('<article data-fixwords-mark="1"><p>Bun</p><button onclick="document.querySelector(\'dialog\').showModal()">Enlarge</button>' +
+    '<button onclick="document.querySelector(\'#box\').style.display=\'block\'">Box</button></article><p id="other">Other</p>' +
+    '<div><p id="beside">Beside</p><dialog><form method="dialog"><button>Shut</button></form></dialog></div><div id="box" style="display:none">Big bun</div>');
+  assert.equal(await p.locator('#other').isVisible(), false);
+  assert.equal(await p.locator('#beside').isVisible(), false);
+  await p.getByText('Enlarge').tap();
+  await p.getByText('Shut').tap();
+  await p.getByText('Box').tap();
+  assert.ok(await p.locator('#box').isVisible());
+  await done(p);
+});
+test('markSwipe: the last answer can be taken back, a hidden card offers no start, and comment buttons keep their keys', async () => {
+  const p = await openSwipe('<article data-fixwords-mark="1"><p>Bun</p></article><details><summary>More</summary><article data-fixwords-mark="2"><p>Loaf</p></article></details>');
+  await p.locator('#fixwords-dock').getByText('💬 Comment').tap();
+  await p.fill('#fixwords-note-input', 'Old');
+  await p.locator('#fixwords-note-close').focus();
+  await p.keyboard.press('ArrowRight');
+  assert.equal(await storedMarks(p), undefined);
+  await p.locator('#fixwords-note-close').tap();
+  await swipe(p, [100, 100], [300, 100]);
+  assert.equal(await oneByOne(p).isVisible(), false);
+  await p.locator('#fixwords-content').getByText('Go back').tap();
+  await nextCard(p, '1');
+  assert.equal(await storedMarks(p), undefined);
+  await swipe(p, [300, 100], [100, 100]);
+  assert.deepEqual(await storedMarks(p), { 1: 'Different' });
+  await p.locator('summary').tap();
+  await oneByOne(p).tap();
+  await nextCard(p, '2');
+  await p.locator('#fixwords-dock').getByText('List & send').tap();
+  assert.equal(await p.evaluate(() => document.querySelectorAll('[data-fixwords-away]').length + document.documentElement.getAttributeNames().join()), '0lang');
+  await done(p);
+});
 test('markSwipe: a swipe that starts on a link does not follow it, and a tap does', async () => {
   const p = await open('marks-swipe', phone);
   await oneByOne(p).tap();
