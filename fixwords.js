@@ -476,7 +476,8 @@
   // The block's source text as the page shows it, for the list. U+0001 marks a border between table cells.
   function snapshot(node) {
     var out = "", cells = 0, style = getComputedStyle(node);
-    var row = /flex$/.test(style.display) && /^row/.test(style.flexDirection);
+    var row = /flex$/.test(style.display) ? /^row/.test(style.flexDirection) :
+      /grid$/.test(style.display) && style.gridTemplateColumns.split(" ").length > 1;
     Array.prototype.forEach.call(node.childNodes, function (c) {
       if (c.nodeType === 3) out += collapses(node) ? flat(c.data) : c.data;
       if (c.nodeType !== 1 || c.matches(SKIP)) return;
@@ -490,7 +491,7 @@
         if (inner.trim()) out += (cells++ ? "\u0001" : "") + inner.trim();
       } else if (!row && /^(block|list-item|table|flex|grid|flow-root|table-row|table-caption|table-(row|header|footer)-group)$/.test(display)) {
         out += "\n" + inner + "\n";
-      } else out += inner;
+      } else out += row || /^(inline-.+|none)$/.test(display) ? " " + inner + " " : inner;
     });
     return out;
   }
@@ -611,6 +612,7 @@
     }
     return out;
   }
+  var WORD = /[^\s.,:;!?'"()\[\]\u2010-\u2027\u3001-\u3003\u3008-\u3011\u30fb\uff01-\uff0f\uff1a-\uff20]/;
   function changedParts(before, after) {
     if (!before || !after || Math.max(before.length, after.length) <= 40) return "";
     var x = words(before), y = words(after);
@@ -626,11 +628,11 @@
     function blank(tokens, a, b) { return !/[^ ]/.test(tokens.slice(a, b).join("")); }
     var parts = join(ranges(x, y));
     // An insertion or removal takes the nearest word along, so that neither quote is empty.
-    parts.forEach(function (p) {
+    parts.forEach(function (p, i) {
       if (!blank(x, p[0], p[1]) && !blank(y, p[2], p[3])) return;
-      var k = p[0] - 1;
-      while (k >= 0 && x[k] === " ") k--;
-      if (k >= 0) { p[2] -= p[0] - k; p[0] = k; return; }
+      var k = p[0] - 1, floor = i ? parts[i - 1][1] : 0;
+      while (k > floor && !WORD.test(x[k])) k--;
+      if (k >= floor) { p[2] -= p[0] - k; p[0] = k; return; }
       while (p[1] < x.length) { p[3]++; if (x[p[1]++] !== " ") break; }
     });
     parts = join(parts);
@@ -683,9 +685,11 @@
         return;
       }
       var label = (it.svg ? t("figure") : "") + t("before") + hint(it);
-      var now = text(it.node), parts = changedParts(it.original, now);
+      var now = text(it.node);
+      // The list is rebuilt on every key press: compare only the text that changed.
+      if (it.partsFor !== now) { it.partsFor = now; it.parts = changedParts(it.original, now); }
       lines.push("", ++number + ". " + label + t("separator") + line(it.original), t("after", { text: line(now) }));
-      if (parts) lines.push(t("changed", { parts: parts.map(function (p) {
+      if (it.parts) lines.push(t("changed", { parts: it.parts.map(function (p) {
         return t("changedPart", { before: line(p.before), after: line(p.after) });
       }).join(t("changedJoin")) }));
     });

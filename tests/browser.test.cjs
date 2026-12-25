@@ -2157,6 +2157,23 @@ test('list: a deleted block reads like the page, with signs for line breaks and 
     await done(p);
   }
 });
+test('list: words shown side by side stay apart in a deleted block, without white space in the source', async () => {
+  const two = '<span>Coffee</span><span>$3</span>';
+  for (const [body, expected] of [
+    ['<li id="l"><div style="display:flex;gap:8px">' + two + '</div></li>', 'Coffee $3'],
+    ['<li id="l"><div style="display:grid;grid-template-columns:1fr auto">' + two + '</div></li>', 'Coffee $3'],
+    ['<li id="l"><div style="display:grid">' + two + '</div></li>', 'Coffee⏎$3'],
+    ['<li id="l">' + two.replace(/<span>/g, '<span style="display:inline-block">') + '</li>', 'Coffee $3'],
+    ['<li id="l"><span>Buy now</span><span style="display:none">Sold out</span></li>', 'Buy now Sold out'],
+    ['<li id="l">Cof<b>fee</b></li>', 'Coffee']
+  ]) {
+    const p = await openBody('<ul>' + body + '</ul>');
+    await start(p);
+    await deleteBlock(p, '#l :is(span, b) >> nth=0');
+    assert.equal((await sendReport(p)).split('\n')[2], '1. Delete: ' + expected, body);
+    await done(p);
+  }
+});
 test('list: a deletion saved by the old script is restored under its old key', async () => {
   for (const lang of ['en', 'ja']) {
     const key = lang === 'ja' ? 'Bun ／ 2' : 'Bun / 2';
@@ -2187,11 +2204,28 @@ test('list: the changed part of a long text is named', async () => {
   // A pure insertion or removal takes a neighbouring word along, so that both quotes say something.
   assert.equal(await changedLine(OPENING, OPENING.replace('every day', 'every single day')), '   Changed: “every” → “every single”');
   assert.equal(await changedLine(OPENING, OPENING.replace('in the morning ', '')), '   Changed: “seven in the morning” → “seven”');
+  // Punctuation alone says too little: the nearest word is taken along with it.
+  assert.equal(await changedLine('From seven. ' + OPENING, 'From seven. Come early. ' + OPENING), '   Changed: “seven.” → “seven. Come early.”');
   // Changes two characters apart are one part.
   assert.equal(await changedLine(OPENING, OPENING.replace('six in', 'five on')), '   Changed: “six in” → “five on”');
   assert.equal(await changedLine(OPENING, OPENING.replace('morning and', 'morning\nand')), '   Changed: “morning” → “morning⏎”');
   const ja = 'このお店は駅から歩いて五分の場所にあり、朝七時から夕方六時まで休まず営業しています。毎朝焼きたてのパンを並べています。';
   assert.equal(await changedLine(ja, ja.replace('駅', '港').replace('パン', 'ケーキ'), 'ja'), '   変更箇所：「駅」→「港」、「パン」→「ケーキ」');
+});
+test('list: typing compares only the text being edited', async () => {
+  const p = await openBody('<p id="a">' + OPENING + '</p><p id="b">' + OPENING + ' Welcome.</p>', 'en', { init: () => {
+    const segment = Intl.Segmenter.prototype.segment;
+    window.segmented = [];
+    Intl.Segmenter.prototype.segment = function (s) { window.segmented.push(s); return segment.call(this, s); };
+  } });
+  await start(p);
+  await rewrite(p, '#a', OPENING.replace('seven', 'eight'));
+  await p.evaluate(() => { window.segmented = []; });
+  await rewrite(p, '#b', OPENING + ' Hello.');
+  const seen = await p.evaluate(() => window.segmented);
+  assert.ok(seen.length > 0 && seen.length <= 2, String(seen.length));
+  assert.ok(seen.every(s => /Welcome|Hello/.test(s)), seen.join('\n'));
+  await done(p);
 });
 test('list: no changed-part line for short, emptied, scattered or mostly rewritten text', async () => {
   assert.equal(await changedLine('We open at seven every day.', 'We open at eight every day.'), null);
