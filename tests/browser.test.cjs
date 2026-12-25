@@ -430,8 +430,8 @@ test('comments: saved notes load, appear after the edits in both languages, and 
     assert.equal(await p.locator('#fixwords-status').textContent(), en ? 'Changes: 1, comments: 3 · Not sent yet' : '直し 1 か所・コメント 3 件 ・ まだ送っていません');
     const report = await sendReport(p);
     assert.equal(report, en
-      ? 'Bread basket — Wording changes\n\n1. Before (occurrence 1 of 2; under “Our menu”): Baked daily\n   After: Fresh bread\n\n2. Comment on: Baked daily (occurrence 2 of 2; under “Our menu”)\n   Note: Same on holidays? / And Sundays?\n\n3. (figure) Comment on: Packing\n   Note: Why bags?\n\n4. Comment (whole page)\n   Note: Shorter overall'
-      : 'パンのかご 文言の直し\n\n1. 元（1か所目／全2か所・見出し「今日のメニュー」の下）：毎朝焼きます\n   新：Fresh bread\n\n2. コメント（対象：毎朝焼きます）（2か所目／全2か所・見出し「今日のメニュー」の下）\n   内容：祝日も同じですか？ ／ 日曜も？\n\n3. （図）コメント（対象：袋詰め）\n   内容：袋なのはなぜ？\n\n4. コメント（ページ全体）\n   内容：全体に短く');
+      ? 'Bread basket — Wording changes\n\n1. Before (occurrence 1 of 2; under “Our menu”): Baked daily\n   After: Fresh bread\n\n2. Comment on: Baked daily (occurrence 2 of 2; under “Our menu”)\n   Note: Same on holidays?⏎And Sundays?\n\n3. (figure) Comment on: Packing (under “Our menu”)\n   Note: Why bags?\n\n4. Comment (whole page)\n   Note: Shorter overall\n\nNote: ⏎ marks a line break.'
+      : 'パンのかご 文言の直し\n\n1. 元（1か所目／全2か所・見出し「今日のメニュー」の下）：毎朝焼きます\n   新：Fresh bread\n\n2. コメント（対象：毎朝焼きます）（2か所目／全2か所・見出し「今日のメニュー」の下）\n   内容：祝日も同じですか？⏎日曜も？\n\n3. （図）コメント（対象：袋詰め）（見出し「今日のメニュー」の下）\n   内容：袋なのはなぜ？\n\n4. コメント（ページ全体）\n   内容：全体に短く\n\n※ ⏎ は改行です。');
     assert.equal(await p.locator('#fixwords-status').textContent(), en ? 'Changes: 1, comments: 3 · Copied' : '直し 1 か所・コメント 3 件 ・ 送る文章はコピー済みです');
     assert.equal(await p.locator('#fixwords-send').textContent(), en ? 'Send your changes (1 + 3 comments)' : '直した内容を送る（直し 1 か所・コメント 3 件）');
     await p.reload();
@@ -871,7 +871,7 @@ test('comments: SVG labels, page note, report, reset and counts in Japanese', as
   await p.getByRole('button', { name: '直すのを終える', exact: true }).click();
   assert.equal(await p.locator('svg rect.fixwords-box.noted').count(), 2);
   assert.equal(await p.locator('#fixwords-bar').getAttribute('data-idle'), null);
-  assert.equal(await sendReport(p), 'パンのかご 文言の直し\n\n1. （図）コメント（対象：袋詰め）\n   内容：袋なのはなぜ？\n\n2. （図）コメント（対象：できあがり）（2か所目／全2か所・見出し「今日のメニュー」の下）\n   内容：二つ目\n\n3. コメント（ページ全体）\n   内容：全体に短く');
+  assert.equal(await sendReport(p), 'パンのかご 文言の直し\n\n1. （図）コメント（対象：袋詰め）（見出し「今日のメニュー」の下）\n   内容：袋なのはなぜ？\n\n2. （図）コメント（対象：できあがり）（2か所目／全2か所・見出し「今日のメニュー」の下）\n   内容：二つ目\n\n3. コメント（ページ全体）\n   内容：全体に短く');
   assert.equal(await p.locator('#fixwords-status').textContent(), '直し 0 か所・コメント 3 件 ・ 送る文章はコピー済みです');
   await p.keyboard.press('Escape');
   await p.getByRole('button', { name: '元に戻す', exact: true }).click();
@@ -1125,8 +1125,8 @@ for (const [name, viewport, extra] of [['desktop', { width: 1280, height: 800 },
       assert.equal(await activeId(p), 'fixwords-reset');
       assert.equal(await p.locator('#fixwords-status').textContent(), l.unsent);
       assert.equal(await sendReport(p), lang === 'en'
-        ? 'Bread basket — Wording changes\n\n1. Before (occurrence 1 of 2; under “Our menu”): Baked daily\n   After: One\n\n2. Before: First line / Second line\n   After: Three'
-        : 'パンのかご 文言の直し\n\n1. 元（1か所目／全2か所・見出し「今日のメニュー」の下）：毎朝焼きます\n   新：One\n\n2. 元：一行目 ／ 二行目\n   新：Three');
+        ? 'Bread basket — Wording changes\n\n1. Before (occurrence 1 of 2; under “Our menu”): Baked daily\n   After: One\n\n2. Before: First line⏎Second line\n   After: Three\n\nNote: ⏎ marks a line break.'
+        : 'パンのかご 文言の直し\n\n1. 元（1か所目／全2か所・見出し「今日のメニュー」の下）：毎朝焼きます\n   新：One\n\n2. 元：一行目⏎二行目\n   新：Three\n\n※ ⏎ は改行です。');
       await p.keyboard.press('Escape');
       // Reopening shows no notice.
       await openList(p);
@@ -1636,7 +1636,7 @@ test('deletions: row from cell, original text, focus, suppressed edits and notes
   assert.equal(await p.locator('.fixwords-deleted-tag').evaluate(n => n === document.activeElement), true);
   assert.equal(await p.locator('.fixwords-note-pin').count(), 0);
   let value = await blockReport(p);
-  assert.match(value, /1\. 削除：One ／ Two/); assert.doesNotMatch(value, /新：|Question/);
+  assert.match(value, /1\. 削除：One ｜ Two/); assert.doesNotMatch(value, /新：|Question/);
   await p.reload(); await start(p);
   await p.locator('.fixwords-deleted-tag').click();
   assert.equal(await p.locator('#cell1').textContent(), 'Edited');
@@ -1702,7 +1702,7 @@ for (const kind of ['list', 'table']) {
     // An outer deletion alone suppresses the child's edit and note, using source originals.
     await deleteBlock(p, '#parent');
     let report = await blockReport(p);
-    assert.match(report, /1\. Delete: Parent \/ Child \/ Tail/);
+    assert.match(report, kind === 'list' ? /1\. Delete: Parent⏎Child⏎Tail/ : /1\. Delete: Parent \| Child \| Tail/);
     assert.doesNotMatch(report, /After:|Child question/);
     await p.locator('.fixwords-deleted-tag').click();
     report = await blockReport(p);
@@ -1713,7 +1713,7 @@ for (const kind of ['list', 'table']) {
     assert.equal(await p.locator('#fixwords-send').textContent(), 'Send your changes (deletions: 1)');
     assert.equal(await p.locator('.fixwords-deleted-tag').count(), 1);
     report = await blockReport(p);
-    assert.match(report, /1\. Delete: Parent \/ Child \/ Tail/);
+    assert.match(report, kind === 'list' ? /1\. Delete: Parent⏎Child⏎Tail/ : /1\. Delete: Parent \| Child \| Tail/);
     assert.doesNotMatch(report, /2\.|Changed child|Child question/);
     await p.reload(); await start(p);
     await p.locator('.fixwords-deleted-tag').click();
@@ -2008,7 +2008,7 @@ test('markTap: the page words the bar and the report keeps its own words', async
   await p.waitForSelector('#fixwords-panel textarea');
   assert.equal(await p.locator('#fixwords-panel').getAttribute('aria-label'), 'Hand it to the baker');
   assert.equal(await p.inputValue('#fixwords-panel textarea'), ['Bakery price tags — Wording changes', '', 'Verdicts (1 of 4)', 'Check?: Roll',
-    'Unmarked: Loaf, Bun, Pie', '', '1. Before: Roll $2', '   After: Roll $4', '', '2. Comment on: Roll $4', '   Note: Check price'].join('\n'));
+    'Unmarked: Loaf, Bun, Pie', '', '1. Before: Roll $2', '   After: Roll $4', '', '2. Comment on: Roll $2 (item “Roll”)', '   Note: Check price'].join('\n'));
   await done(p);
 });
 test('markTap: labels that are unusable or not for the bar are ignored', async () => {
@@ -2087,5 +2087,205 @@ test('markTap: labels of the longest accepted length leave the page visible on a
   await q.locator('article').first().click();
   assert.equal(await q.locator('#fixwords-send').innerText(), 'Send results (Verdicts 1/4)');
   await done(q);
+});
+// The made-up pages of the list-format tests.
+async function openBody(body, lang = 'en', { meta = {}, head = '', title = 'Garden', init } = {}) {
+  const p = await open(lang, { permissions: ['clipboard-read', 'clipboard-write'] }, init);
+  await p.route('**/list.html', route => route.fulfill({ contentType: 'text/html; charset=utf-8', body:
+    '<html lang="' + lang + '"><head><title>' + title + '</title><meta name="fixwords" content=\'' + JSON.stringify(meta) + '\'>' + head +
+    '</head><body>' + body + '<script src="/fixwords.js"></script></body></html>' }));
+  await p.goto(env.base + '/list.html');
+  return p;
+}
+const rewrite = (p, selector, value) => p.evaluate(([selector, value]) => {
+  const node = document.querySelector(selector);
+  node.textContent = '';
+  value.split('\n').forEach((line, i) => { if (i) node.appendChild(document.createElement('br')); node.appendChild(document.createTextNode(line)); });
+  node.dispatchEvent(new Event('input', { bubbles: true }));
+}, [selector, value]);
+async function pageNote(p, value) {
+  await p.locator('#fixwords-pagenote').click();
+  await p.locator('#fixwords-note-input').fill(value);
+  await p.keyboard.press('Control+Enter');
+}
+test('list: a line break is ⏎ and the last line names the sign, only when one was put in', async () => {
+  for (const lang of ['en', 'ja']) {
+    const p = await openBody('<p id="a">one<br>red / blue ／ green</p><p id="b">plain</p>', lang);
+    await start(p);
+    await edit(p, '#b', 'other');
+    assert.doesNotMatch(await sendReport(p), /⏎|※|Note:/);
+    await p.locator('#fixwords-panel').getByRole('button', { name: lang === 'ja' ? '閉じる' : 'Close' }).click();
+    await rewrite(p, '#a', 'two\nred / blue ／ green');
+    await note(p, '#a', 'first\nsecond');
+    await pageNote(p, 'x\ny');
+    const report = await sendReport(p);
+    const lines = report.split('\n');
+    assert.ok(report.includes('one⏎red / blue ／ green'), report);
+    assert.ok(report.includes('two⏎red / blue ／ green'), report);
+    assert.ok(report.includes('first⏎second') && report.includes('x⏎y'), report);
+    assert.deepEqual(lines.slice(-2), ['', lang === 'ja' ? '※ ⏎ は改行です。' : 'Note: ⏎ marks a line break.']);
+    assert.match(await p.locator('.fixwords-note-pin').getAttribute('aria-label'), /two⏎red/);
+    await p.locator('#fixwords-panel').getByRole('button', { name: lang === 'ja' ? '閉じる' : 'Close' }).click();
+    await p.locator('#fixwords-reset').click();
+    assert.match(await p.locator('#fixwords-panel del').first().textContent(), /one⏎red/);
+    await done(p);
+  }
+});
+test('list: a deleted block reads like the page, with signs for line breaks and table cells', async () => {
+  const body = '<p id="p">See <a href="#x">this page</a> and <b>that</b> one.<br>\n  Next   line</p>' +
+    '<table><tbody><tr id="r"><td id="c1">Bun</td><td data-no-edit><button>Hide me</button></td><td><b>2</b> pieces</td><td></td></tr></tbody></table>' +
+    '<ul><li id="l">Outer<div>Inner <em>word</em></div>Tail</li></ul>';
+  for (const lang of ['en', 'ja']) {
+    const cell = lang === 'ja' ? ' ｜ ' : ' | ';
+    const p = await openBody(body, lang);
+    await start(p);
+    await edit(p, '#c1', 'Roll');
+    await deleteBlock(p, '#c1');
+    let report = await sendReport(p);
+    assert.ok(report.includes((lang === 'ja' ? '削除：' : 'Delete: ') + 'Bun' + cell + '2 pieces\n'), report);
+    assert.deepEqual(report.split('\n').slice(-2), ['', lang === 'ja' ? '※ ｜ はセルの区切りです。' : 'Note: | separates table cells.']);
+    await p.locator('#fixwords-panel').getByRole('button', { name: lang === 'ja' ? '閉じる' : 'Close' }).click();
+    await deleteBlock(p, '#p > fixwords-text >> nth=0');
+    await deleteBlock(p, '#l > fixwords-text >> nth=0');
+    report = await sendReport(p);
+    assert.ok(report.includes('See this page and that one.⏎Next line\n'), report);
+    assert.ok(report.includes('Outer⏎Inner word⏎Tail\n'), report);
+    assert.equal(report.split('\n').pop(), lang === 'ja' ? '※ ⏎ は改行、｜ はセルの区切りです。' : 'Note: ⏎ marks a line break, | separates table cells.');
+    await p.locator('#fixwords-panel').getByRole('button', { name: lang === 'ja' ? '閉じる' : 'Close' }).click();
+    await p.locator('#fixwords-reset').click();
+    assert.deepEqual(await p.locator('#fixwords-panel del').allTextContents(), ['See this page and that one.⏎Next line', 'Bun' + cell + '2 pieces', 'Outer⏎Inner word⏎Tail']);
+    await done(p);
+  }
+});
+test('list: words shown side by side stay apart in a deleted block, without white space in the source', async () => {
+  const two = '<span>Coffee</span><span>$3</span>';
+  for (const [body, expected] of [
+    ['<li id="l"><div style="display:flex;gap:8px">' + two + '</div></li>', 'Coffee $3'],
+    ['<li id="l"><div style="display:grid;grid-template-columns:1fr auto">' + two + '</div></li>', 'Coffee $3'],
+    ['<li id="l"><div style="display:grid">' + two + '</div></li>', 'Coffee⏎$3'],
+    ['<li id="l">' + two.replace(/<span>/g, '<span style="display:inline-block">') + '</li>', 'Coffee $3'],
+    ['<li id="l"><span>Buy now</span><span style="display:none">Sold out</span></li>', 'Buy now Sold out'],
+    ['<li id="l">Cof<b>fee</b></li>', 'Coffee']
+  ]) {
+    const p = await openBody('<ul>' + body + '</ul>');
+    await start(p);
+    await deleteBlock(p, '#l :is(span, b) >> nth=0');
+    assert.equal((await sendReport(p)).split('\n')[2], '1. Delete: ' + expected, body);
+    await done(p);
+  }
+});
+test('list: a deletion saved by the old script is restored under its old key', async () => {
+  for (const lang of ['en', 'ja']) {
+    const key = lang === 'ja' ? 'Bun ／ 2' : 'Bun / 2';
+    const p = await openBody('<table><tbody><tr id="r"><td>Bun</td><td>2</td></tr></tbody></table>', lang,
+      { init: seedNotes({ v: 1, closed: false, edits: [], deletes: [{ t: 'tr', o: key, i: 1, n: 1 }] }) });
+    assert.equal(await p.locator('#r').getAttribute('data-fixwords-deleted'), '');
+    assert.ok((await sendReport(p)).includes(lang === 'ja' ? 'Bun ｜ 2' : 'Bun | 2'));
+    assert.deepEqual(await p.evaluate(() => JSON.parse(localStorage.getItem('fixwords:' + location.pathname)).deletes), [{ t: 'tr', o: key, i: 1, n: 1 }]);
+    await done(p);
+  }
+});
+const OPENING = 'We open at seven in the morning and close at six in the evening, every day of the week.';
+async function changedLine(before, after, lang = 'en', init) {
+  const p = await openBody('<p id="a">' + before.replace(/\n/g, '<br>') + '</p>', lang, { init });
+  await start(p);
+  await rewrite(p, '#a', after);
+  const report = await sendReport(p);
+  const lines = report.split('\n');
+  const at = lines.findIndex(line => line.startsWith(lang === 'ja' ? '   新：' : '   After: '));
+  assert.ok(at > 0, report);
+  // Both texts stay whole.
+  assert.ok(report.includes(before.replace(/\n/g, '⏎')) && report.includes(after.replace(/\n/g, '⏎')), report);
+  await done(p);
+  return lines[at + 1] && lines[at + 1].startsWith('   ') ? lines[at + 1] : null;
+}
+test('list: the changed part of a long text is named', async () => {
+  assert.equal(await changedLine(OPENING, OPENING.replace('seven', 'eight').replace('six', 'five')), '   Changed: “seven” → “eight”; “six” → “five”');
+  // A pure insertion or removal takes a neighbouring word along, so that both quotes say something.
+  assert.equal(await changedLine(OPENING, OPENING.replace('every day', 'every single day')), '   Changed: “every” → “every single”');
+  assert.equal(await changedLine(OPENING, OPENING.replace('in the morning ', '')), '   Changed: “seven in the morning” → “seven”');
+  // Punctuation alone says too little: the nearest word is taken along with it.
+  assert.equal(await changedLine('From seven. ' + OPENING, 'From seven. Come early. ' + OPENING), '   Changed: “seven.” → “seven. Come early.”');
+  // Changes two characters apart are one part.
+  assert.equal(await changedLine(OPENING, OPENING.replace('six in', 'five on')), '   Changed: “six in” → “five on”');
+  assert.equal(await changedLine(OPENING, OPENING.replace('morning and', 'morning\nand')), '   Changed: “morning” → “morning⏎”');
+  const ja = 'このお店は駅から歩いて五分の場所にあり、朝七時から夕方六時まで休まず営業しています。毎朝焼きたてのパンを並べています。';
+  assert.equal(await changedLine(ja, ja.replace('駅', '港').replace('パン', 'ケーキ'), 'ja'), '   変更箇所：「駅」→「港」、「パン」→「ケーキ」');
+});
+test('list: typing compares only the text being edited', async () => {
+  const p = await openBody('<p id="a">' + OPENING + '</p><p id="b">' + OPENING + ' Welcome.</p>', 'en', { init: () => {
+    const segment = Intl.Segmenter.prototype.segment;
+    window.segmented = [];
+    Intl.Segmenter.prototype.segment = function (s) { window.segmented.push(s); return segment.call(this, s); };
+  } });
+  await start(p);
+  await rewrite(p, '#a', OPENING.replace('seven', 'eight'));
+  await p.evaluate(() => { window.segmented = []; });
+  await rewrite(p, '#b', OPENING + ' Hello.');
+  const seen = await p.evaluate(() => window.segmented);
+  assert.ok(seen.length > 0 && seen.length <= 2, String(seen.length));
+  assert.ok(seen.every(s => /Welcome|Hello/.test(s)), seen.join('\n'));
+  await done(p);
+});
+test('list: no changed-part line for short, emptied, scattered or mostly rewritten text', async () => {
+  assert.equal(await changedLine('We open at seven every day.', 'We open at eight every day.'), null);
+  assert.equal(await changedLine(OPENING, ''), null);
+  assert.equal(await changedLine(OPENING, OPENING.replace('open', 'start').replace('seven', 'eight').replace('close', 'stop').replace('week', 'year')), null);
+  assert.equal(await changedLine(OPENING, 'Come by whenever the lights are on; we will be happy to see you there.'), null);
+});
+test('list: without Intl.Segmenter the changed part is compared by characters', async () => {
+  assert.equal(await changedLine(OPENING, OPENING.replace('seven', 'eleven'), 'en', () => { delete Intl.Segmenter; }), '   Changed: “s” → “el”');
+});
+test('list: a comment names the source text and where it is', async () => {
+  const body = '<p id="top">Top words</p><h2 id="h">Payment</h2><p id="a">Cards accepted</p><p id="d">Twice</p><p id="e">Twice</p>' +
+    '<ul><li id="m" data-fixwords-mark="R-1">Login works</li></ul>';
+  for (const lang of ['en', 'ja']) {
+    const ja = lang === 'ja';
+    const p = await openBody(body, lang, { meta: { marks: ['OK'] } });
+    await start(p);
+    for (const id of ['#top', '#h', '#a', '#e']) await note(p, id, 'why');
+    await note(p, '#m > span:first-child', 'why');
+    await edit(p, '#a', 'Cash only');
+    await edit(p, '#h', '');
+    const report = await sendReport(p);
+    const heads = report.split('\n').filter(line => /コメント（|Comment on: /.test(line)).map(line => line.replace(/^\d+\. /, ''));
+    assert.deepEqual(heads, ja ? [
+      'コメント（対象：Top words）',
+      'コメント（対象：Payment）（見出しの文字）',
+      'コメント（対象：Cards accepted）（見出し「Payment」の下）',
+      'コメント（対象：Twice）（2か所目／全2か所・見出し「Payment」の下）',
+      'コメント（対象：Login works）（項目「R-1」）'] : [
+      'Comment on: Top words',
+      'Comment on: Payment (a heading)',
+      'Comment on: Cards accepted (under “Payment”)',
+      'Comment on: Twice (occurrence 2 of 2; under “Payment”)',
+      'Comment on: Login works (item “R-1”)']);
+    await done(p);
+  }
+  const p = await openBody('<h2>Payment</h2><p id="a">Cards accepted</p>');
+  await start(p); await note(p, '#a', 'why');
+  assert.match(await sendReport(p), /1\. Comment on: Cards accepted \(under “Payment”\)\n/);
+  await done(p);
+});
+test('list: the title does not repeat its own ending', async () => {
+  for (const [lang, title, expected] of [
+    ['ja', '春の案内の直し', '春の案内 文言の直し'], ['ja', '春の案内 文言の直し', '春の案内 文言の直し'], ['ja', '春の案内の文言の直し', '春の案内 文言の直し'],
+    ['ja', '文言の直し', '文言の直し'], ['ja', '春の案内の見直し', '春の案内の見直し 文言の直し'], ['ja', '春の手直し', '春の手直し 文言の直し'],
+    ['en', 'Spring notes — Wording changes', 'Spring notes — Wording changes'], ['en', '— Wording changes', '— Wording changes']
+  ]) {
+    const p = await openBody('<p>Words</p>', lang, { title, init: seedNotes({ v: 1, closed: false, edits: [], notes: [{ c: 'x' }] }) });
+    assert.equal((await sendReport(p)).split('\n')[0], expected, title);
+    assert.equal(await p.title(), title);
+    await done(p);
+  }
+});
+test('list: a real paste keeps the line break', async () => {
+  const p = await openBody('<p id="a">Old words</p>');
+  await start(p);
+  await p.evaluate(() => navigator.clipboard.writeText('a\nb'));
+  await p.locator('#a').click(); await p.keyboard.press('Control+A'); await p.keyboard.press('Control+V');
+  await p.locator('#a').blur();
+  assert.match(await sendReport(p), /After: a⏎b/);
+  await done(p);
 });
 });
