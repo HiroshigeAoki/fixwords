@@ -2250,7 +2250,9 @@ test('markSwipe: sending is offered in the list, never next to the card being an
   await p.locator('#fixwords-send').waitFor();
   assert.equal(await p.evaluate(() => window.early), 0);
   // In the list a tapped card gets its choices and the way to send, without the way back into the cards.
-  await p.locator('article').first().locator('.fixwords-stamp').tap();
+  // A click: Chromium drops a tap that comes too soon after a swipe.
+  await p.locator('article').first().locator('.fixwords-stamp').click();
+  await p.locator('.fixwords-selected').waitFor();
   assert.equal(await p.locator('#fixwords-send').isVisible(), true);
   assert.equal(await p.locator('#fixwords-content').getByText('Go back').isVisible(), false);
   await done(p);
