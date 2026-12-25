@@ -106,6 +106,23 @@ its default. The example only shows the syntax: design the wording, colours and 
 - Fixed: what the buttons do, the "Not sent yet" notice, the wording of the panel after sending, and the format of the list, which
   `fixwords.py log` reads.
 
+### One card at a time (`markSwipe`)
+
+For many short items answered on a phone. Add `"markSwipe": true` to a page made for `markTap`; the items, the saved answers and the list stay the same.
+
+```html
+<meta name="fixwords" content='{"marks": ["Same", "Different", "Unsure"], "markTap": true, "markSwipe": true}'>
+```
+
+- The page opens as it is, with an "Answer one by one" button in the bar. Once an answer is saved, it opens at the next unanswered item.
+- Swipe right for the first choice, left for the second, up for the third. Every choice, up to six, is also a button.
+- On a phone a short item is stretched over the space above the bar, so a swipe can start almost anywhere.
+- Swiping up answers only when the item fits on the screen above the bar. On a longer item it scrolls, and on an item wider than the screen a sideways swipe does too, so the reader uses the buttons.
+- On a computer: the arrow keys or `1` to `6`, `Backspace` to go back, `Esc` for the list.
+- "Go back" takes back the last answer, "Skip" leaves an item for later, and "List & send" shows the whole page, where answers can be changed and sent at any point.
+- While answering, the rest of the page is hidden, headings included. Put what the reader needs for the answer inside the item, in one element: of several with the same id, only the first is shown.
+- `labels` also takes `start`, `back`, `skip` and `list`.
+
 ## Strict Content-Security-Policy, or a single file
 
 `fixwords.py` (Python 3, no packages) inlines the script and adds its hash to the page's CSP meta tag. Run it again

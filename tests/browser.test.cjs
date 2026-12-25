@@ -1982,6 +1982,375 @@ async function openStyled(config, css, opts = {}) {
     document.head.insertAdjacentHTML('beforeend', ${JSON.stringify('<style>' + css + '</style>')});
   })`));
 }
+const phone = { viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true };
+const oneByOne = p => p.getByText('Answer one by one', { exact: true });
+const cardNow = p => p.locator('article:visible').evaluateAll(all => all.map(a => a.getAttribute('data-fixwords-mark')).join());
+const nextCard = (p, id) => p.waitForFunction(id => {
+  const seen = [...document.querySelectorAll('article')].filter(a => a.getClientRects().length);
+  return seen.length === 1 && seen[0].getAttribute('data-fixwords-mark') === id && !document.querySelector('#fixwords-toward:not([hidden])');
+}, id, { timeout: 8000 });
+const inList = p => p.waitForFunction(() => [...document.querySelectorAll('article')].every(a => a.getClientRects().length), null, { timeout: 8000 });
+// Real touches: the browser decides between scrolling and handing the gesture to the page.
+async function swipe(p, from, to, { steps = 8, wait = 16, end = true } = {}) {
+  const cdp = await p.context().newCDPSession(p);
+  const at = i => [{ x: from[0] + (to[0] - from[0]) * i / steps, y: from[1] + (to[1] - from[1]) * i / steps }];
+  await cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: at(0) });
+  for (let i = 1; i <= steps; i++) {
+    await cdp.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: at(i) });
+    await p.waitForTimeout(wait);
+  }
+  if (!end) return cdp;
+  await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
+  // Chromium sends no click for a tap this soon after a swipe.
+  await p.waitForTimeout(500);
+}
+test('markSwipe: right, left and up answer one card at a time, and the list is the one markTap makes', async () => {
+  const p = await open('marks-swipe', phone);
+  // The first visit shows the page and its explanation.
+  assert.ok(await p.locator('#intro').isVisible());
+  assert.equal(await p.locator('#fixwords-status').innerText(), 'Verdicts 0/4');
+  await oneByOne(p).tap();
+  await nextCard(p, 'Cake 1');
+  assert.equal(await p.locator('#intro').isVisible(), false);
+  assert.deepEqual(await p.getByRole('radio').allInnerTexts(), ['Different', 'Unsure', 'Same']);
+  const cdp = await swipe(p, [100, 100], [300, 110], { end: false });
+  // The card leaving the screen must not widen the page, or the bar would no longer fit.
+  assert.deepEqual(await p.evaluate(() => [innerWidth, document.querySelector('#fixwords-bar').getBoundingClientRect().width]), [390, 390]);
+  assert.equal(await p.locator('#fixwords-toward').innerText(), 'Same →');
+  await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
+  await nextCard(p, 'Cake 2');
+  await swipe(p, [300, 200], [100, 190]);
+  await nextCard(p, 'Cake 3');
+  await swipe(p, [200, 400], [205, 200]);
+  await nextCard(p, 'Cake 4');
+  assert.deepEqual(await storedMarks(p), { 'Cake 1': 'Same', 'Cake 2': 'Different', 'Cake 3': 'Unsure' });
+  assert.equal(await p.evaluate(() => scrollX + document.documentElement.scrollWidth - innerWidth), 0);
+  await p.getByRole('radio', { name: 'Same' }).tap();
+  await inList(p);
+  assert.ok(await p.locator('#intro').isVisible());
+  assert.equal(await oneByOne(p).isVisible(), false);
+  const list = async page => {
+    await page.locator('#fixwords-send').click();
+    await page.waitForSelector('#fixwords-panel textarea');
+    return page.inputValue('#fixwords-panel textarea');
+  };
+  const swiped = await list(p), saved = await p.evaluate(() => localStorage.getItem('fixwords:' + location.pathname));
+  await done(p);
+  const q = await open('marks-tap');
+  await q.route('**/marks-swipe.html', async route => route.fulfill({ contentType: 'text/html; charset=utf-8',
+    body: require('node:fs').readFileSync('tests/fixtures/marks-swipe.html', 'utf8').replace(',"markSwipe":true', '') }));
+  await q.goto(env.base + '/marks-swipe.html');
+  await q.evaluate(value => localStorage.setItem('fixwords:' + location.pathname, value), saved);
+  await q.reload();
+  assert.equal(await q.locator('#fixwords-swipe,#fixwords-toward,[data-fixwords-away]').count(), 0);
+  assert.equal(await list(q), swiped);
+  await done(q);
+});
+test('markSwipe: scrolling, short, slanted, edge and two-finger moves are not answers', async () => {
+  const p = await open('marks-swipe', phone);
+  await oneByOne(p).tap();
+  await swipe(p, [100, 200], [160, 200], { wait: 60 });
+  await swipe(p, [100, 200], [250, 340]);
+  await swipe(p, [5, 200], [300, 200]);
+  await swipe(p, [385, 200], [100, 200]);
+  await swipe(p, [200, 200], [200, 500]);
+  // Out and back again.
+  const cdp = await p.context().newCDPSession(p);
+  await cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x: 100, y: 200 }] });
+  for (const x of [200, 300, 200, 105]) await cdp.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: [{ x, y: 200 }] });
+  await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
+  await p.waitForTimeout(250);
+  await cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x: 100, y: 200, id: 1 }] });
+  await cdp.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: [{ x: 260, y: 200, id: 1 }] });
+  await cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x: 260, y: 200, id: 1 }, { x: 200, y: 300, id: 2 }] });
+  await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
+  await p.waitForTimeout(250);
+  assert.equal(await storedMarks(p), undefined);
+  assert.equal(await cardNow(p), 'Cake 1');
+  assert.equal(await p.locator('article').first().evaluate(a => a.style.translate + a.style.rotate + a.style.transition), '');
+  await p.getByRole('radio', { name: 'Same' }).tap();
+  await nextCard(p, 'Cake 2');
+  // On a card longer than the screen, up and down only scroll.
+  assert.equal(await p.getByRole('radio', { name: 'Unsure' }).getAttribute('data-arrow'), null);
+  await swipe(p, [200, 600], [200, 150]);
+  await p.waitForFunction(() => scrollY > 200);
+  for (let i = 0; i < 5; i++) await swipe(p, [200, 600], [205, 100], { steps: 4 });
+  await p.waitForTimeout(300);
+  assert.equal(await cardNow(p), 'Cake 2');
+  await swipe(p, [100, 300], [300, 300]);
+  await nextCard(p, 'Cake 3');
+  assert.ok((await p.locator('article:visible').boundingBox()).y >= 0);
+  await done(p);
+});
+test('markSwipe: skip, go back, comment, stop and resume, and a partial list', async () => {
+  const p = await open('marks-swipe', phone);
+  await oneByOne(p).tap();
+  const dock = p.locator('#fixwords-dock');
+  assert.ok(await dock.getByText('Go back').isDisabled());
+  await dock.getByText('💬 Comment').tap();
+  await p.fill('#fixwords-note-input', 'Looks older');
+  await p.locator('#fixwords-note-close').tap();
+  await swipe(p, [100, 200], [300, 200]);
+  await nextCard(p, 'Cake 2');
+  await dock.getByText('Go back').tap();
+  await nextCard(p, 'Cake 1');
+  assert.equal(await storedMarks(p), undefined);
+  assert.ok(await dock.getByText('💬 Edit comment').isVisible());
+  await dock.getByText('Skip').tap();
+  await nextCard(p, 'Cake 2');
+  await swipe(p, [300, 200], [100, 200]);
+  await nextCard(p, 'Cake 3');
+  await p.reload();
+  // The skipped card comes first again.
+  await nextCard(p, 'Cake 1');
+  await dock.getByText('Skip').tap();
+  await nextCard(p, 'Cake 3');
+  await p.locator('#fixwords-hide').tap();
+  await swipe(p, [100, 200], [300, 200]);
+  await nextCard(p, 'Cake 4');
+  assert.equal(await p.locator('#fixwords-bar').isVisible(), false);
+  await p.locator('#fixwords-handle').tap();
+  await dock.getByText('List & send').tap();
+  await inList(p);
+  assert.ok(await oneByOne(p).isVisible());
+  await p.locator('#fixwords-send').tap();
+  await p.waitForSelector('#fixwords-panel textarea');
+  const list = await p.inputValue('#fixwords-panel textarea');
+  for (const s of ['Verdicts (2 of 4)', 'Looks older', 'Unmarked: Cake 1, Cake 4']) assert.ok(list.includes(s), list);
+  await p.locator('#fixwords-panel').getByRole('button', { name: 'Close' }).tap();
+  await oneByOne(p).tap();
+  await nextCard(p, 'Cake 1');
+  await p.locator('#fixwords-close').tap();
+  await inList(p);
+  await p.reload();
+  await inList(p);
+  await done(p);
+});
+test('markSwipe: keys answer on a computer, once per press, and a mouse drag does not', async () => {
+  const p = await open('marks-swipe');
+  await oneByOne(p).click();
+  await p.mouse.move(400, 60); await p.mouse.down(); await p.mouse.move(700, 60, { steps: 5 }); await p.mouse.up();
+  await p.keyboard.press('Control+ArrowRight');
+  assert.equal(await storedMarks(p), undefined);
+  await p.mouse.click(600, 60);
+  await p.keyboard.down('ArrowRight');
+  for (let i = 0; i < 20; i++) { await p.keyboard.down('ArrowRight'); await p.waitForTimeout(30); }
+  await p.keyboard.up('ArrowRight');
+  await nextCard(p, 'Cake 2');
+  // This card scrolls, so the up arrow does too; the number still answers.
+  await p.keyboard.press('ArrowUp');
+  await p.keyboard.press('3');
+  await nextCard(p, 'Cake 3');
+  await p.keyboard.press('ArrowUp');
+  await nextCard(p, 'Cake 4');
+  await p.keyboard.press('Backspace');
+  await nextCard(p, 'Cake 3');
+  await p.keyboard.press('ArrowLeft');
+  await nextCard(p, 'Cake 4');
+  assert.deepEqual(await storedMarks(p), { 'Cake 1': 'Same', 'Cake 2': 'Unsure', 'Cake 3': 'Different' });
+  await p.keyboard.press('Escape');
+  await inList(p);
+  assert.equal(await p.locator(':focus').innerText(), 'Answer one by one');
+  // In the list a card is judged as with markTap.
+  await p.locator('article').first().click();
+  assert.deepEqual(await p.getByRole('radio').allInnerTexts(), ['Same', 'Different', 'Unsure']);
+  await p.getByRole('radio', { name: 'Different' }).click();
+  await p.getByRole('radio', { name: 'Different' }).click();
+  assert.deepEqual(await storedMarks(p), { 'Cake 2': 'Unsure', 'Cake 3': 'Different' });
+  await done(p);
+});
+test('markSwipe: with reduced motion the card stays still, and a double tap answers one card', async () => {
+  const p = await open('marks-swipe', { ...phone, reducedMotion: 'reduce' });
+  await oneByOne(p).tap();
+  const cdp = await swipe(p, [100, 200], [300, 200], { end: false });
+  assert.equal(await p.locator('article').first().evaluate(a => a.style.translate + a.style.rotate), '');
+  assert.equal(await p.locator('#fixwords-toward').innerText(), 'Same →');
+  await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
+  await nextCard(p, 'Cake 2');
+  await p.getByRole('radio', { name: 'Same' }).evaluate(b => { b.click(); b.click(); });
+  await nextCard(p, 'Cake 3');
+  assert.deepEqual(await storedMarks(p), { 'Cake 1': 'Same', 'Cake 2': 'Same' });
+  await done(p);
+});
+async function openSwipe(body, style = '') {
+  const p = await open('marks-swipe', phone);
+  await p.route('**/cards.html', route => route.fulfill({ contentType: 'text/html; charset=utf-8', body:
+    '<!doctype html><html lang="en"><meta name="viewport" content="width=device-width, initial-scale=1"><meta name="fixwords" content=\'{"marks":["Same","Different","Unsure"],"markSwipe":true}\'>' +
+    '<style>' + style + '</style><body>' + body + '<script src="/fixwords.js"></script></body></html>' }));
+  await p.goto(env.base + '/cards.html');
+  // On a page wider than the phone, Playwright cannot tap the bar.
+  await oneByOne(p).evaluate(b => b.click());
+  return p;
+}
+test('markSwipe: a card that scrolls inside the body or is wider than the screen is read on, not answered', async () => {
+  const two = text => '<article data-fixwords-mark="1">' + text + '</article><article data-fixwords-mark="2"><p>Bun</p></article>';
+  let p = await openSwipe(two('<p>Loaf</p>'.repeat(60)), 'html{height:100%;overflow:hidden}body{height:100%;margin:0;overflow:auto}');
+  await swipe(p, [200, 500], [200, 150]);
+  assert.ok(await p.evaluate(() => document.body.scrollTop) > 100);
+  assert.equal(await storedMarks(p), undefined);
+  await swipe(p, [100, 300], [300, 300]);
+  await nextCard(p, '2');
+  await done(p);
+  p = await openSwipe(two('<pre>' + 'loaf '.repeat(30) + '</pre>'));
+  await swipe(p, [300, 100], [100, 100]);
+  assert.ok(await p.locator('article').first().evaluate(a => a.scrollLeft) > 50);
+  // The buttons stay on the screen.
+  assert.equal(await p.evaluate(() => innerWidth), 390);
+  assert.equal(await storedMarks(p), undefined);
+  assert.equal(await p.locator('[data-arrow]').count(), 0);
+  await p.getByRole('radio', { name: 'Same' }).tap();
+  await nextCard(p, '2');
+  assert.equal(await p.locator('[data-arrow]').count(), 3);
+  await done(p);
+});
+test('markSwipe: windows that a card opens stay usable', async () => {
+  const p = await openSwipe('<article data-fixwords-mark="1"><p>Bun</p><button onclick="document.querySelector(\'dialog\').showModal()">Enlarge</button>' +
+    '<button onclick="document.querySelector(\'#box\').style.display=\'block\'">Box</button></article><p id="other">Other</p>' +
+    '<div><p id="beside">Beside</p><dialog><form method="dialog"><button>Shut</button></form></dialog></div><div id="box" style="display:none">Big bun</div>');
+  assert.equal(await p.locator('#other').isVisible(), false);
+  assert.equal(await p.locator('#beside').isVisible(), false);
+  await p.getByText('Enlarge').tap();
+  await p.getByText('Shut').tap();
+  await p.getByText('Box').tap();
+  assert.ok(await p.locator('#box').isVisible());
+  await done(p);
+});
+test('markSwipe: the last answer can be taken back, a hidden card offers no start, and comment buttons keep their keys', async () => {
+  const p = await openSwipe('<article data-fixwords-mark="1"><p>Bun</p></article><details><summary>More</summary><article data-fixwords-mark="2"><p>Loaf</p></article></details>');
+  await p.locator('#fixwords-dock').getByText('💬 Comment').tap();
+  await p.fill('#fixwords-note-input', 'Old');
+  await p.locator('#fixwords-note-close').focus();
+  await p.keyboard.press('ArrowRight');
+  assert.equal(await storedMarks(p), undefined);
+  await p.locator('#fixwords-note-close').tap();
+  await swipe(p, [100, 100], [300, 100]);
+  assert.equal(await oneByOne(p).isVisible(), false);
+  await p.locator('#fixwords-content').getByText('Go back').tap();
+  await nextCard(p, '1');
+  assert.equal(await storedMarks(p), undefined);
+  await swipe(p, [300, 100], [100, 100]);
+  assert.deepEqual(await storedMarks(p), { 1: 'Different' });
+  await p.locator('summary').tap();
+  await oneByOne(p).tap();
+  await nextCard(p, '2');
+  await p.locator('#fixwords-dock').getByText('List & send').tap();
+  assert.equal(await p.evaluate(() => document.querySelectorAll('[data-fixwords-away]').length + document.documentElement.getAttributeNames().join()), '0lang');
+  await done(p);
+});
+test('markSwipe: what appears, grows or opens after a card is shown is not answered by reading it', async () => {
+  const grow = p => p.locator('article').first().evaluate(a => { a.insertAdjacentHTML('beforeend', '<div style="height:1600px">Late</div>'); });
+  const two = '<article data-fixwords-mark="1"><p>Loaf</p></article><article data-fixwords-mark="2"><p>Bun</p></article>';
+  const inner = 'html{height:100%;overflow:hidden}body{height:100%;margin:0;overflow:auto}';
+  let p = await openSwipe(two, inner);
+  await grow(p);
+  for (let i = 0; i < 2; i++) await swipe(p, [200, 400], [200, 150]);
+  assert.ok(await p.evaluate(() => document.body.scrollTop) > 50);
+  assert.equal(await storedMarks(p), undefined);
+  await done(p);
+  p = await openSwipe(two);
+  const cdp = await swipe(p, [100, 100], [160, 100], { end: false, wait: 60 });
+  await grow(p);
+  await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
+  await p.waitForTimeout(350);
+  await swipe(p, [200, 400], [200, 150]);
+  assert.ok(await p.evaluate(() => scrollY) > 50);
+  assert.equal(await storedMarks(p), undefined);
+  await done(p);
+  p = await openSwipe('<article data-fixwords-mark="1"><pre>' + 'loaf '.repeat(30) + '</pre></article>', inner);
+  await swipe(p, [300, 100], [100, 100]);
+  assert.ok(await p.locator('article').evaluate(a => a.scrollLeft) > 50);
+  assert.equal(await storedMarks(p), undefined);
+  await done(p);
+});
+test('markSwipe: input in a window that a card opened does not answer, and other cards take theirs along', async () => {
+  const card = i => '<article data-fixwords-mark="' + i + '"><p>Bun ' + i + '</p><button onclick="this.nextSibling.showModal()">Zoom</button><dialog>Big bun <button>Fine</button></dialog>' +
+    '<button onclick="document.querySelector(\'#over\').style.display=\'block\'">Cover</button></article>';
+  const p = await openSwipe([1, 2, 3].map(card).join('') + '<div id="over" style="display:none;position:fixed;inset:0 0 300px;background:white">Cover text</div>');
+  assert.equal(await cardNow(p), '1');
+  await p.getByText('Zoom').first().tap();
+  await p.keyboard.press('ArrowRight');
+  await p.locator('dialog[open]').getByText('Big bun').tap();
+  await p.keyboard.press('1');
+  await swipe(p, [100, 400], [300, 400]);
+  await p.keyboard.press('Escape');
+  await p.waitForFunction(() => !document.querySelector('dialog[open]'));
+  assert.equal(await cardNow(p), '1');
+  await p.getByText('Cover', { exact: true }).first().tap();
+  await swipe(p, [100, 300], [300, 300]);
+  assert.equal(await storedMarks(p), undefined);
+  await done(p);
+});
+test('markSwipe: going back never takes the answer of a card out of sight, and turning the phone keeps one card', async () => {
+  const p = await openSwipe('<nav>Menu</nav><details open><summary>More</summary><article data-fixwords-mark="1"><p>Bun</p></article></details>', '@media (max-width:600px){nav{display:none}}');
+  await p.setViewportSize({ width: 844, height: 390 });
+  await p.waitForFunction(() => innerWidth === 844 && !document.querySelector('nav').getClientRects().length, null, { timeout: 8000 });
+  await p.keyboard.press('ArrowRight');
+  await p.locator('summary').click();
+  await p.locator('#fixwords-content').getByText('Go back').click();
+  assert.deepEqual(await storedMarks(p), { 1: 'Same' });
+  assert.equal(await p.locator('#fixwords-dock').isVisible(), false);
+  await done(p);
+});
+test('markSwipe: on a phone a short card fills the space above the bar and leaves no trace', async () => {
+  const box = (p, sel) => p.locator(sel).evaluate(e => { const r = e.getBoundingClientRect(); return [r.left, r.top, innerWidth - r.right, r.bottom].map(Math.round); });
+  for (const [width, height] of [[390, 844], [390, 664], [320, 568]]) {
+    const p = await openSwipe('<main><section><article data-fixwords-mark="1" style="min-height:20px"><p>Bun</p></article><article data-fixwords-mark="2"><p>Loaf</p></article></section></main>',
+      'body{margin:0 auto;padding:20px 16px}main{max-width:300px;padding:10px}section{display:grid;grid-template-columns:1fr 1fr;gap:20px}article{padding:16px;border:1px solid}');
+    await p.setViewportSize({ width, height });
+    const bar = p.locator('#fixwords-bar');
+    await p.waitForFunction(() => Math.abs(document.querySelector('article').getBoundingClientRect().bottom + 8 - document.querySelector('#fixwords-bar').getBoundingClientRect().top) < 2, null, { timeout: 8000 });
+    assert.deepEqual((await box(p, 'article >> nth=0')).slice(0, 3), [8, 8, 8]);
+    assert.equal(await p.locator('html').getAttribute('data-fixwords-swipe'), 'up');
+    // Low in the card, far below its text.
+    const low = (await bar.boundingBox()).y - 40;
+    await swipe(p, [60, low], [280, low]);
+    await nextCard(p, '2');
+    await swipe(p, [160, low], [160, low - 200]);
+    await inList(p);
+    assert.deepEqual(await storedMarks(p), { 1: 'Same', 2: 'Unsure' });
+    assert.equal(await p.locator('[data-fixwords-frame]').count(), 0);
+    assert.deepEqual(await p.locator('article').evaluateAll(all => all.map(a => a.style.minHeight)), ['20px', '']);
+    await done(p);
+  }
+});
+test('markSwipe: a page as high as the screen and a long address keep every swipe', async () => {
+  for (const style of ['body{margin:0;min-height:100vh}', 'html{height:100%}body{margin:0;min-height:100%}', 'body{margin:8px;min-height:100dvh}main{min-height:100px;margin:20px}']) {
+    const p = await openSwipe('<main><article data-fixwords-mark="1"><p>https://example.com/' + 'bun'.repeat(40) + '</p></article><article data-fixwords-mark="2"><p>Loaf</p></article></main>', style);
+    await p.evaluate(() => { window.failed = []; addEventListener('error', e => failed.push(e.message)); });
+    const size = await p.evaluate(() => [innerWidth, document.querySelector('html').getAttribute('data-fixwords-swipe')].join());
+    if (/margin:0;min/.test(style)) {
+      assert.equal(size, '390,up');
+      await swipe(p, [200, 400], [200, 200]);
+    } else await swipe(p, [100, 400], [300, 400]);
+    await nextCard(p, '2');
+    assert.deepEqual(await p.evaluate(() => failed), []);
+    await done(p);
+  }
+});
+test('markSwipe: two tabs of one page keep each other\'s answers', async () => {
+  const p = await openSwipe([1, 2, 3, 4, 5].map(i => '<article data-fixwords-mark="' + i + '"><p>Bun ' + i + '</p></article>').join(''));
+  await swipe(p, [100, 200], [300, 200]);
+  await nextCard(p, '2');
+  // What another tab leaves in the storage. The tab that writes gets no event, like one the phone has put to sleep.
+  await p.evaluate(() => { const map = JSON.parse(localStorage.getItem('fixwords:' + location.pathname)); map.marks = { 1: 'Same', 3: 'Unsure', 4: 'Different' }; localStorage.setItem('fixwords:' + location.pathname, JSON.stringify(map)); });
+  await swipe(p, [300, 200], [100, 200]);
+  await nextCard(p, '5');
+  assert.deepEqual(await storedMarks(p), { 1: 'Same', 2: 'Different', 3: 'Unsure', 4: 'Different' });
+  await done(p);
+});
+test('markSwipe: a swipe that starts on a link does not follow it, and a tap does', async () => {
+  const p = await open('marks-swipe', phone);
+  await oneByOne(p).tap();
+  const link = await p.locator('article a').boundingBox();
+  await swipe(p, [link.x + 10, link.y + 8], [link.x + 200, link.y + 8]);
+  await nextCard(p, 'Cake 2');
+  assert.equal(new URL(p.url()).hash, '');
+  await p.locator('#fixwords-dock').getByText('Go back').tap();
+  await nextCard(p, 'Cake 1');
+  await p.locator('article a').tap();
+  assert.equal(new URL(p.url()).hash, '#prices');
+  await done(p);
+});
 test('markTap: the page words the bar and the report keeps its own words', async () => {
   const labels = { card: 'Tag “{id}”', edit: 'Fix the tag', editDone: 'Tag is right now', comment: 'Tell us', commentEdit: 'Change what you told us',
     reason: 'Tell us why', next: 'Next tag', done: 'That was all', status: '{k} of {all} tags', send: 'Hand it to the baker', continue: 'Fix more',

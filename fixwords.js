@@ -8,6 +8,10 @@
     "reason": "💬 理由を書く",
     "next": "次へ",
     "done": "選び終える",
+    "swipeStart": "1件ずつ答える",
+    "swipeBack": "1つ戻る",
+    "swipeSkip": "あとで",
+    "swipeList": "一覧・送信",
     "markNotePlaceholder": "「{choice}」の理由（任意）",
     "deleteRow": "🗑 この行を削除",
     "deleteItem": "🗑 この項目を削除",
@@ -125,6 +129,10 @@
     "reason": "💬 Add a reason",
     "next": "Next",
     "done": "Done",
+    "swipeStart": "Answer one by one",
+    "swipeBack": "Go back",
+    "swipeSkip": "Skip",
+    "swipeList": "List & send",
     "markNotePlaceholder": "Why \"{choice}\"? (optional)",
     "deleteRow": "🗑 Delete this row",
     "deleteItem": "🗑 Delete this item",
@@ -332,14 +340,17 @@
   }
 
   // Items that take a verdict. Own text is wrapped first so that it stays an editable leaf and the buttons survive write().
-  var markTap = config.markTap === true && choices.length > 0, selected = null;
+  // The card view (markSwipe) is another way to answer the markTap cards, so it needs everything markTap sets up.
+  var markSwipe = config.markSwipe === true && choices.length > 0, swiping = false, leaving = 0;
+  var markTap = markSwipe || (config.markTap === true && choices.length > 0), selected = null;
   var colors = ["#137044", "#b42318", "#985000", "#1559ae", "#7436a5", "#535b65"].map(function (c, i) {
     return "var(--fixwords-mark-" + (i + 1) + "," + c + ")";
   });
   // The page may word the bar. Nothing here is used in the report, which has to stay readable for fixwords.py.
   var LABELS = { card: "verdictFor", edit: "startIdle", editDone: "stop", comment: "comment", commentEdit: "commentEdit",
     reason: "reason", next: "next", done: "done", status: "statMarks", send: "sendMarks", continue: "continue",
-    pageComment: "pageComment", undo: "reset", hide: "hide" };
+    pageComment: "pageComment", undo: "reset", hide: "hide",
+    start: "swipeStart", back: "swipeBack", skip: "swipeSkip", list: "swipeList" };
   if (markTap && config.labels && typeof config.labels === "object") Object.keys(LABELS).forEach(function (name) {
     var label = config.labels[name], old = strings[LABELS[name]];
     if (typeof label !== "string") return;
@@ -540,12 +551,22 @@
     if (edit) writeBack(it, edit.t);
   });
 
-  if (saved && saved.v === 1 && saved.marks && typeof saved.marks === "object" && !Array.isArray(saved.marks)) {
+  function readMarks(from) {
+    marks = Object.create(null);
+    if (!from.marks || typeof from.marks !== "object" || Array.isArray(from.marks)) return;
     markIds.forEach(function (id) {
-      var value = Object.prototype.hasOwnProperty.call(saved.marks, id) ? saved.marks[id] : null;
+      var value = Object.prototype.hasOwnProperty.call(from.marks, id) ? from.marks[id] : null;
       if (typeof value === "string" && choices.indexOf(value) >= 0) marks[id] = value;
     });
-    paintMarks();
+  }
+  if (saved && saved.v === 1) { readMarks(saved); paintMarks(); }
+  // The page may be open in a second tab, whose answers this one must not overwrite.
+  var stored = true;
+  function syncMarks() {
+    var now = null;
+    if (!markSwipe || !stored) return;
+    try { now = JSON.parse(localStorage.getItem(KEY) || "null"); } catch (e) { /* Storage is optional. */ }
+    if (now && now.v === 1) readMarks(now);
   }
   function markCount() { return Object.keys(marks).length; }
 
@@ -582,7 +603,7 @@
       markIds.forEach(function (id) { if (marks[id]) map.marks[id] = marks[id]; });
     }
     if (sent) map.sent = sent;
-    try { localStorage.setItem(KEY, JSON.stringify(map)); } catch (e) { /* private mode: edits last until reload */ }
+    try { localStorage.setItem(KEY, JSON.stringify(map)); stored = true; } catch (e) { stored = false; /* private mode: edits last until reload */ }
     render();
   }
   function oneLine(s) { return s.replace(/\n/g, t("lineSeparator")).replace(/\u0001/g, t("cellSeparator")); }
@@ -707,6 +728,7 @@
   }
 
   function setMark(id, choice, node, button) {
+    syncMarks();
     if (choice) marks[id] = choice; else delete marks[id];
     paintMarks(); hideSheet(); persist();
     if (markTap || noteChoices.indexOf(choice) < 0) return;
@@ -791,6 +813,25 @@
     "#fixwords-dock button{width:auto;margin:0;border:1px solid var(--muted);padding:4px;line-height:1.2;white-space:normal;overflow-wrap:anywhere}" +
     "#fixwords-dock button[aria-checked=true]{border-color:var(--fixwords-color)}#fixwords-dock button[hidden]+button:last-child{grid-column:1/-1}" +
     "@media(max-width:600px){#fixwords-choices{grid-template-columns:repeat(2,minmax(0,1fr))}}";
+  if (markSwipe) css.textContent +=
+    "#fixwords-bar #fixwords-swipe{width:100%;min-height:48px;margin-bottom:8px;background:var(--accent);color:var(--accent-ink);font-size:16px;font-weight:600}" +
+    "#fixwords-bar #fixwords-swipe:not([hidden]):not([data-back])+#fixwords-send{border:1px solid var(--accent);background:var(--surface);color:var(--accent)}#fixwords-bar #fixwords-swipe:not([hidden]):not([data-back])+#fixwords-send[aria-disabled=true]{border-color:var(--edge);color:var(--muted)}" +
+    "#fixwords-bar #fixwords-swipe[data-back]{border:1px solid var(--accent);background:var(--surface);color:var(--accent)}" +
+    "#fixwords-toward{position:fixed;left:50%;top:24px;z-index:2147483001;transform:translateX(-50%);box-sizing:border-box;max-width:calc(100vw - 32px);padding:8px 20px;border:3px solid var(--fixwords-color);border-radius:999px;background:white;color:var(--fixwords-color);font:700 20px/1.4 'Hiragino Sans','Yu Gothic','Noto Sans CJK JP',sans-serif;pointer-events:none}" +
+    "#fixwords-toward[data-far]{background:var(--fixwords-color);color:var(--fixwords-mark-ink,white)}#fixwords-toward[hidden]{display:none}" +
+    "@media screen{[data-fixwords-away]{display:none!important}" +
+    "html[data-fixwords-dragging]{overflow-x:clip}@media(pointer:coarse){html[data-fixwords-dragging] body{overflow-x:clip}}" +
+    // The browser keeps the gestures named here; the others reach the page as a swipe.
+    "html[data-fixwords-swipe=side],html[data-fixwords-swipe=side] .fixwords-selected{touch-action:pan-y pinch-zoom}html[data-fixwords-swipe=up],html[data-fixwords-swipe=up] .fixwords-selected{touch-action:pinch-zoom}" +
+    "html[data-fixwords-swipe] .fixwords-selected:not(.fixwords-marked){outline:none}html[data-fixwords-swipe] .fixwords-selected.fixwords-marked{outline:4px solid var(--fixwords-color);outline-offset:0}" +
+    "html[data-fixwords-swipe] .fixwords-stamp:empty,html[data-fixwords-dragging] .fixwords-note-pin{display:none!important}" +
+    // On a phone the card takes the whole width; the elements around it only add empty space there.
+    "@media(max-width:600px){[data-fixwords-frame]{box-sizing:border-box!important;width:auto!important;min-width:0!important;max-width:none!important;margin:0!important}" +
+    "[data-fixwords-frame=around],[data-fixwords-frame=block]{padding:0!important;border:0!important}[data-fixwords-frame=block]{display:flow-root!important}" +
+    // Content wider than the phone scrolls inside the card, so that the bar stays on the screen.
+    "[data-fixwords-frame=card]{margin:8px!important;overflow-x:auto!important;overflow-wrap:anywhere}}" +
+    "html[data-fixwords-swipe] #fixwords-dock{grid-template-columns:repeat(4,minmax(0,1fr))}html[data-fixwords-swipe] #fixwords-choices{grid-template-columns:repeat(var(--fixwords-columns),minmax(0,1fr))}" +
+    "html[data-fixwords-swipe] #fixwords-choices button{min-height:52px;font-size:15px;font-weight:600}#fixwords-choices button[data-arrow]:before{content:attr(data-arrow) ' '}#fixwords-dock button:disabled{opacity:.45;cursor:default}}";
   // Every colour can be set by the page, for light and dark alike: --accent is --fixwords-accent there.
   css.textContent = css.textContent.replace(/--(surface|ink|edge|accent-ink|accent|amber|danger|muted):([^;}]+)/g, "--$1:var(--fixwords-$1,$2)");
   document.head.appendChild(css);
@@ -809,7 +850,7 @@
   var status = element("div", "status"); status.setAttribute("role", "status");
   header.insertBefore(status, hide);
   var content = element("div", "content", bar);
-  var dock, dockLabel, radios, fixCard, commentCard, nextCard;
+  var dock, dockLabel, radios, fixCard, commentCard, nextCard, backCard, listCard;
   function belongs(it) {
     return !selected || it.node.closest("[data-fixwords-mark]") === selected.node;
   }
@@ -826,10 +867,12 @@
     radios.forEach(function (b, i) { b.setAttribute("aria-checked", String(marks[selected.id] === choices[i])); });
     var first = cardTexts()[0];
     // Deleting the card's last text while editing must not take away the button that ends the edit.
-    fixCard.hidden = !first && !editing; commentCard.hidden = !first;
+    fixCard.hidden = swiping || (!first && !editing); commentCard.hidden = !first;
     fixCard.textContent = t(editing ? "stop" : "startIdle");
     commentCard.textContent = t(first && first.note ? "commentEdit" : reasonChoice() ? "reason" : "comment");
-    nextCard.textContent = t(following() ? "next" : "done");
+    nextCard.textContent = t(swiping ? "swipeSkip" : following() ? "next" : "done");
+    if (!markSwipe) return;
+    backCard.hidden = listCard.hidden = !swiping; backCard.disabled = !trail.length;
   }
   function shown(node) {
     return node.checkVisibility ? node.checkVisibility({ visibilityProperty: true }) : node.getClientRects().length > 0;
@@ -865,9 +908,14 @@
     radios = choices.map(function (choice, i) {
       var b = button(choice, group);
       b.setAttribute("role", "radio"); b.style.setProperty("--fixwords-color", colors[i]);
-      b.addEventListener("click", function () { pickChoice(i); });
+      b.addEventListener("click", function () { if (swiping) judge(i); else pickChoice(i); });
       return b;
     });
+    if (markSwipe) {
+      backCard = button(t("swipeBack"), dock); listCard = button(t("swipeList"), dock);
+      backCard.addEventListener("click", stepBack);
+      listCard.addEventListener("click", function () { stopSwipe(selected, true); });
+    }
     fixCard = button("", dock);
     commentCard = button("", dock);
     nextCard = button("", dock);
@@ -880,15 +928,17 @@
       }
     });
     commentCard.addEventListener("click", function () {
+      if (leaving) return;
       openNote({ item: cardTexts()[0], choice: reasonChoice(), returnFocus: commentCard });
     });
     nextCard.addEventListener("click", function () {
+      if (swiping) return skipCard();
       selectCard(following(), true);
       if (!selected) (start.hidden ? send : start).focus({ preventScroll: true });
     });
     document.addEventListener("click", function (e) {
       var target = e.target, node = target.closest("[data-fixwords-mark]");
-      if (!node || e.defaultPrevented) return;
+      if (!node || e.defaultPrevented || swiping) return;
       var card = markItems.filter(function (m) { return m.node === node; })[0];
       if (!card) return;
       var stamp = target === card.stamp;
@@ -900,7 +950,7 @@
       if (selected && keyboard) radios[Math.max(0, choices.indexOf(marks[card.id]))].focus();
     });
     document.addEventListener("keydown", function (e) {
-      if (!selected || e.defaultPrevented || composing(e) || e.ctrlKey || e.metaKey || e.altKey ||
+      if (!selected || swiping || e.defaultPrevented || composing(e) || e.ctrlKey || e.metaKey || e.altKey ||
           e.target.isContentEditable || e.target.closest("input,textarea,select") ||
           !(bar.contains(e.target) || e.target.closest("[data-fixwords-mark]") === selected.node)) return;
       if (e.key === "Escape") {
@@ -920,6 +970,7 @@
   element("div", "", guide, t("stepOne"));
   element("div", "", guide, destination ? t("stepDestination") + destination : t("stepTwo"));
   element("strong", "", guide, t("guide"));
+  var startCards = markSwipe ? button(t("swipeStart"), content, "swipe") : null;
   var send = button("", content, "send");
   var secondary = element("div", "secondary", content);
   var toggle = button(t("continue"), secondary);
@@ -967,7 +1018,7 @@
   }
   function layout() {
     var phone = window.matchMedia("(max-width:600px)").matches;
-    var open = !closed && (editing || selected || total() > 0);
+    var open = !closed && (editing || selected || markSwipe || total() > 0);
     // A tucked bar keeps its last room, so the text being edited does not jump.
     if (!bar.hidden && panel.hidden) room = bar.offsetHeight;
     // With a card selected, wide screens need the room too: the bar covers the corner the last card may sit in.
@@ -980,7 +1031,7 @@
     panel.style.scrollPaddingTop = listView.hidden ? "" : listTop.offsetHeight + "px";
   }
   function render() {
-    var e = changes().length, d = deletions().length, m = noteCount(), k = markCount(), n = e + d + m, all = n + k, pending = all && unsent(), idle = !selected && !editing && !all;
+    var e = changes().length, d = deletions().length, m = noteCount(), k = markCount(), n = e + d + m, all = n + k, pending = all && unsent(), idle = !selected && !editing && !all && !markSwipe;
     bar.hidden = closed || tucked || !!noteInput; handle.hidden = !!noteInput || !bar.hidden; hide.hidden = idle;
     if (idle) bar.setAttribute("data-idle", ""); else bar.removeAttribute("data-idle");
     start.hidden = !idle; status.hidden = idle;
@@ -989,7 +1040,14 @@
     // With a card selected only its choices show, until every item is judged: then the way to send must be in sight.
     content.hidden = idle || (!!selected && !(pending && k === markIds.length)); secondary.hidden = !!selected; guide.hidden = !editing || all > 0; reset.hidden = !all;
     pageBtn.hidden = idle; if (pageNote) pageBtn.setAttribute("data-noted", ""); else pageBtn.removeAttribute("data-noted");
-    toggle.textContent = editing ? t("stop") : t("continue");
+    toggle.textContent = t(editing ? "stop" : all ? "continue" : "startIdle");
+    if (markSwipe && !swiping) {
+      // After the last card the button takes its answer back.
+      var open = markItems.some(function (m) { return !marks[m.id] && shown(m.node); });
+      startCards.hidden = editing || !(open || trail.length);
+      startCards.textContent = t(open ? "swipeStart" : "swipeBack");
+      if (open) startCards.removeAttribute("data-back"); else startCards.setAttribute("data-back", "");
+    }
     toggle.setAttribute("aria-pressed", editing ? "true" : "false");
     if (choices.length || d) {
       var v = { k: k, all: markIds.length, n: e, d: d, m: m };
@@ -998,7 +1056,7 @@
       if (d) stats.push(t("statDeletes", v));
       if (m) stats.push(t("statNotes", v));
       stats = stats.join(t("statJoin"));
-      status.textContent = !all ? (selected ? stats : t("empty")) : stats + t(pending ? "tailPending" : sentMode === "shared" ? "tailShared" : "tailCopied");
+      status.textContent = !all ? (selected || markSwipe ? stats : t("empty")) : stats + t(pending ? "tailPending" : sentMode === "shared" ? "tailShared" : "tailCopied");
       send.textContent = t(choices.length ? "sendMarks" : "sendStats", { parts: stats });
     } else {
       var sentKey = (sentMode === "shared" ? "sharedStatus" : "copiedStatus") + (m ? "Notes" : "");
@@ -1084,7 +1142,7 @@
 
   function placeDeletedTags() {
     var tagged = blocks.filter(function (b) {
-      if (!b.deleted || covered(b) || closed) { if (b.tag) { b.tag.remove(); b.tag = null; } return false; }
+      if (!b.deleted || covered(b) || closed || (swiping && !b.node.getClientRects().length)) { if (b.tag) { b.tag.remove(); b.tag = null; } return false; }
       if (!b.tag) {
         b.tag = button(t("deletedTag"), document.body); b.tag.className = "fixwords-deleted-tag";
         b.tag.addEventListener("click", function () {
@@ -1572,6 +1630,7 @@
     if (!panel.hidden) { e.preventDefault(); hideSheet(true); }
   });
   function setClosed(on) {
+    if (on) stopSwipe(selected);
     closed = on; tucked = false;
     if (on) {
       setEditing(false);
@@ -1607,8 +1666,260 @@
   window.addEventListener("load", placePins);
   if (typeof ResizeObserver !== "undefined") { new ResizeObserver(layout).observe(bar); new ResizeObserver(placePins).observe(document.body); }
   if (document.fonts && document.fonts.ready) document.fonts.ready.then(placePins);
+  // The card view: the page shows one unanswered card at a time, and an answer brings the next one. Everything else is
+  // only hidden, so the verdicts, the saved state and the list are the same as without it.
+  // Swiping right, left and up gives the first, second and third choice.
+  var ARROWS = ["→", "←", "↑"], deck = [], trail = [], away = [], frame = [], filled = null, drag = null, swiped = 0, springing = 0, canUp = false, free = false;
+  // The page may grow inside a scrolling element without the body changing its size.
+  var cardSize = typeof ResizeObserver !== "undefined" ? new ResizeObserver(fitSoon) : null;
+  var toward = markSwipe ? element("div", "toward", document.body) : null;
+  if (markSwipe) { toward.hidden = true; toward.setAttribute("aria-hidden", "true"); }
+  function calm() { return window.matchMedia("(prefers-reduced-motion:reduce)").matches; }
+  function isolate(card) {
+    away.forEach(function (node) { node.removeAttribute("data-fixwords-away"); });
+    frame.forEach(function (node) { node.removeAttribute("data-fixwords-frame"); });
+    if (filled) { filled.node.style.setProperty("min-height", filled.value, filled.priority); filled = null; }
+    away = []; frame = [];
+    function add(other) {
+      // The head of a table still explains its row.
+      if (/^fixwords-/.test(other.id) || other.matches(".fixwords-note-pin,.fixwords-deleted-tag,thead,caption,colgroup,dialog,[popover]")) return;
+      // What the page itself does not show yet may be a window that the card opens, and an empty drawing may hold parts of others.
+      var style = getComputedStyle(other);
+      if (style.display === "none" || (style.visibility === "hidden" && style.position === "fixed") ||
+          (isSvg(other) && !other.getBoundingClientRect().height)) return;
+      // A window that belongs to another card goes with it.
+      var shared = Array.prototype.some.call(other.querySelectorAll("dialog,[popover]"), function (box) {
+        var owner = box.closest("[data-fixwords-mark]");
+        return !owner || !other.contains(owner);
+      });
+      if (shared) Array.prototype.forEach.call(other.children, add);
+      else away.push(other);
+    }
+    for (var node = card && card.node; node && node !== document.body; node = node.parentElement) {
+      Array.prototype.forEach.call(node.parentElement.children, function (other) { if (other !== node) add(other); });
+    }
+    away.forEach(function (node) { node.setAttribute("data-fixwords-away", ""); });
+    // A row or a cell keeps the size its table gives it.
+    if (!card || /^table-/.test(getComputedStyle(card.node).display)) return;
+    filled = { node: card.node, value: card.node.style.getPropertyValue("min-height"), priority: card.node.style.getPropertyPriority("min-height") };
+    var kinds = [];
+    for (node = card.node; node && node !== document.documentElement; node = node.parentElement) {
+      frame.push(node);
+      kinds.push(node === card.node ? "card" : /^(block|flow-root|list-item|flex|grid)$/.test(getComputedStyle(node).display) ? "block" : "around");
+    }
+    frame.forEach(function (node, i) { node.setAttribute("data-fixwords-frame", kinds[i]); });
+  }
+  // A short card on a phone reaches down to the bar.
+  function fillCard(root) {
+    if (!filled) return;
+    var style = filled.node.style;
+    style.setProperty("min-height", filled.value, filled.priority);
+    if (!window.matchMedia("(max-width:600px)").matches) return;
+    var own = getComputedStyle(filled.node).minHeight, top = filled.node.getBoundingClientRect().top;
+    for (var node = filled.node.parentElement; node; node = node.parentElement) top += node.scrollTop;
+    style.setProperty("min-height", Math.max(/px$/.test(own) ? parseFloat(own) : 0, Math.floor(root.clientHeight - top - room - 8)) + "px", "important");
+  }
+  // Resizing the card inside its own observer would raise an error event on the page.
+  function fitSoon() { window.requestAnimationFrame(fitSwipe); }
+  // A swipe is an answer only where it does not move the page: up when nothing can scroll, sideways when nothing is wider
+  // than the screen. On a longer or wider card it is how the reader reads on.
+  function fitSwipe() {
+    var root = document.scrollingElement || document.documentElement, html = document.documentElement;
+    if (!swiping || !selected || html.hasAttribute("data-fixwords-dragging")) return;
+    fillCard(root);
+    canUp = root.scrollHeight <= root.clientHeight + 1;
+    // Zoomed in, a sideways drag moves the view.
+    free = root.scrollWidth > root.clientWidth + 1 || (!!window.visualViewport && window.visualViewport.scale > 1.01);
+    for (var node = selected.node; node && node !== root; node = node.parentElement) {
+      var style = getComputedStyle(node);
+      if (node.scrollHeight > node.clientHeight + 1 && /auto|scroll/.test(style.overflowY)) canUp = false;
+      if (node.scrollWidth > node.clientWidth + 1 && /auto|scroll/.test(style.overflowX)) free = true;
+    }
+    if (free) canUp = false;
+    html.setAttribute("data-fixwords-swipe", free ? "free" : canUp ? "up" : "side");
+    radios.forEach(function (b, i) {
+      if (i < 2 ? !free : i === 2 && canUp) b.setAttribute("data-arrow", ARROWS[i]); else b.removeAttribute("data-arrow");
+    });
+  }
+  function settle() {
+    window.clearTimeout(springing); springing = 0; drag = null; toward.hidden = true;
+    document.documentElement.removeAttribute("data-fixwords-dragging");
+    if (selected) ["translate", "rotate", "transition"].forEach(function (name) { selected.node.style.removeProperty(name); });
+    fitSwipe();
+  }
+  // Input elsewhere, such as in a window the card opened, is not about the card.
+  function onCard(target) {
+    if (!target.closest || target.closest("dialog,[popover]")) return false;
+    try { if (document.querySelector("dialog:modal")) return false; } catch (e) { /* Older browsers do not know :modal. */ }
+    return target === spacer || selected.node.contains(target) || target.contains(selected.node);
+  }
+  function showCard(card) {
+    var hidden = tucked;
+    settle(); isolate(card); selectCard(card, true);
+    if (hidden) { tucked = true; render(); }
+    fitSwipe();
+    if (cardSize) { cardSize.disconnect(); cardSize.observe(card.node); }
+  }
+  // The next unanswered card, starting over from the top for the skipped ones.
+  function openCard(from) {
+    var i = deck.indexOf(from) + 1;
+    return deck.slice(i).concat(deck.slice(0, i)).filter(function (m) { return m !== from && !marks[m.id]; })[0] || null;
+  }
+  // With the buttons in the order of the directions: left, up, right, then the choices without one.
+  function arrange(on) {
+    var group = radios[0].parentNode, order = on ? [1, 2, 0, 3, 4, 5] : [0, 1, 2, 3, 4, 5];
+    group.style.setProperty("--fixwords-columns", Math.min(3, choices.length));
+    order.forEach(function (i) {
+      if (!radios[i]) return;
+      group.appendChild(radios[i]); radios[i].removeAttribute("data-arrow");
+    });
+    if (on) dockLabel.setAttribute("aria-live", "polite"); else dockLabel.removeAttribute("aria-live");
+  }
+  function startSwipe() {
+    var ids = [];
+    deck = markItems.filter(function (m) { return shown(m.node) && ids.indexOf(m.id) < 0 && ids.push(m.id); });
+    var card = openCard(null);
+    if (!card || swiping) return;
+    if (editing) setEditing(false);
+    trail = []; swiping = true; arrange(true); showCard(card);
+  }
+  function stopSwipe(card, focus) {
+    if (!swiping) return;
+    window.clearTimeout(leaving); leaving = 0;
+    if (card) trail = [];
+    settle(); isolate(null); swiping = tucked = false; arrange(false);
+    document.documentElement.removeAttribute("data-fixwords-swipe");
+    selectCard(null);
+    if (card) card.node.scrollIntoView({ block: "center", behavior: "instant" });
+    else window.scrollTo({ top: 0, behavior: "instant" });
+    if (focus) (startCards.hidden ? send : startCards).focus({ preventScroll: true });
+  }
+  function point(i, far, opacity) {
+    toward.textContent = choices[i] + (ARROWS[i] ? " " + ARROWS[i] : "");
+    toward.style.setProperty("--fixwords-color", colors[i]); toward.style.opacity = opacity;
+    if (far) toward.setAttribute("data-far", ""); else toward.removeAttribute("data-far");
+    toward.hidden = false;
+  }
+  function judge(i) {
+    if (!swiping || leaving || !choices[i]) return;
+    var card = selected, style = card.node.style, next, focus = bar.contains(document.activeElement);
+    finishNote(false, false);
+    window.clearTimeout(springing); springing = 0; drag = null;
+    trail.push(card); setMark(card.id, choices[i]);
+    next = openCard(card); point(i, true, 1);
+    if (!calm() && i < 3) {
+      document.documentElement.setAttribute("data-fixwords-dragging", "");
+      style.transition = "translate 180ms ease-in,rotate 180ms ease-in";
+      style.translate = i === 2 ? "0px " + -window.innerHeight + "px" : (i ? -1.2 : 1.2) * window.innerWidth + "px 0px";
+    }
+    // Until the next card is there, nothing is answered, so a double tap cannot answer a card the reader has not seen.
+    leaving = window.setTimeout(function () {
+      leaving = 0;
+      if (next) showCard(next); else stopSwipe(null, focus);
+    }, 200);
+  }
+  function skipCard() {
+    if (leaving) return;
+    var next = openCard(selected);
+    if (!next) return stopSwipe(selected, true);
+    trail.push(selected); showCard(next);
+  }
+  function stepBack() {
+    if (leaving || !trail.length) return;
+    var card;
+    if (swiping) settle();
+    isolate(null);
+    // An answer on a card that is out of sight now, as in a closed section, stays.
+    do { card = trail.pop(); } while (card && !shown(card.node));
+    if (!card) { if (swiping) showCard(selected); else render(); return; }
+    if (!swiping) { setEditing(false); swiping = true; arrange(true); }
+    setMark(card.id, ""); showCard(card);
+  }
+  function release() {
+    if (!drag) return;
+    var moved = drag.axis; drag = null;
+    if (!moved) return;
+    toward.hidden = true;
+    selected.node.style.transition = "translate 150ms ease-out,rotate 150ms ease-out";
+    selected.node.style.translate = "0px 0px"; selected.node.style.rotate = "0deg";
+    springing = window.setTimeout(settle, 160);
+  }
+  if (markSwipe) {
+    // A section the reader opens may hold unanswered cards.
+    document.addEventListener("toggle", function () { if (!swiping) render(); }, true);
+    startCards.addEventListener("click", function () {
+      if (startCards.hasAttribute("data-back")) stepBack();
+      else startSwipe();
+      if (swiping) radios[1 % radios.length].focus({ preventScroll: true });
+    });
+    document.addEventListener("pointerdown", function (e) {
+      swiped = 0;
+      if (!swiping || leaving) return;
+      if (drag) return release();
+      // A mouse selects text, and the strip at each edge of the screen belongs to the phone's back gesture.
+      if (!e.isPrimary || e.pointerType === "mouse" || noteInput || !onCard(e.target) || e.clientX < 24 || e.clientX > window.innerWidth - 24 ||
+          e.target.closest("input,textarea,select,audio,video")) return;
+      settle();
+      if (free) return;
+      drag = { id: e.pointerId, x: e.clientX, y: e.clientY, time: e.timeStamp, axis: "", move: 0, choice: 0 };
+    }, true);
+    document.addEventListener("pointermove", function (e) {
+      if (!drag || e.pointerId !== drag.id) return;
+      var dx = e.clientX - drag.x, dy = e.clientY - drag.y, across = Math.abs(dx), along = Math.abs(dy);
+      if (!window.getSelection().isCollapsed) return release();
+      if (!drag.axis) {
+        if (Math.max(across, along) < 10) return;
+        if (across > along * 1.5) drag.axis = "x";
+        else if (canUp && choices.length > 2 && dy < 0 && along > across * 1.5) drag.axis = "y";
+        else { if (Math.max(across, along) > 24) drag = null; return; }
+        document.documentElement.setAttribute("data-fixwords-dragging", "");
+      }
+      drag.move = drag.axis === "x" ? dx : Math.min(0, dy);
+      drag.choice = drag.axis === "y" ? 2 : dx > 0 ? 0 : 1;
+      drag.far = Math.abs(drag.move) >= Math.min(120, window.innerWidth * 0.28);
+      if (!calm()) {
+        selected.node.style.translate = drag.axis === "x" ? dx + "px 0px" : "0px " + drag.move + "px";
+        selected.node.style.rotate = drag.axis === "x" ? Math.max(-8, Math.min(8, dx / 30)) + "deg" : "0deg";
+      }
+      if (choices[drag.choice] && drag.move) point(drag.choice, drag.far, Math.min(1, 0.3 + Math.abs(drag.move) / 100)); else toward.hidden = true;
+    });
+    document.addEventListener("pointerup", function (e) {
+      if (!drag || e.pointerId !== drag.id) return;
+      if (drag.axis) swiped = e.timeStamp;
+      var size = Math.abs(drag.move), flick = size > 50 && size / Math.max(1, e.timeStamp - drag.time) > 0.5;
+      if (drag.axis && (drag.far || flick) && choices[drag.choice]) judge(drag.choice); else release();
+    });
+    ["pointercancel", "contextmenu"].forEach(function (name) { document.addEventListener(name, release); });
+    // A swipe that starts on a link must not follow it.
+    document.addEventListener("click", function (e) {
+      if (swiped && e.timeStamp - swiped < 400) { e.preventDefault(); e.stopPropagation(); }
+      swiped = 0;
+    }, true);
+    document.addEventListener("keydown", function (e) {
+      if (!swiping || noteInput || e.defaultPrevented || composing(e) || e.ctrlKey || e.metaKey || e.altKey || e.shiftKey ||
+          e.target.isContentEditable || e.target.closest("input,textarea,select,audio,video") || !(bar.contains(e.target) || handle.contains(e.target) || onCard(e.target))) return;
+      if (!drag) fitSwipe();
+      var i = { ArrowRight: 0, ArrowLeft: 1, ArrowUp: 2 }[e.key];
+      if (/^[1-6]$/.test(e.key)) i = +e.key - 1;
+      if (e.key === "ArrowUp" ? !canUp : free && /^Arrow/.test(e.key)) return;
+      var answer = i !== undefined && !!choices[i];
+      // A key held down answers one card, not the whole deck.
+      if (e.repeat) { if (answer || e.key === "Backspace" || (e.key === "Enter" && bar.contains(e.target))) e.preventDefault(); return; }
+      if (answer) { e.preventDefault(); judge(i); }
+      else if (e.key === "Backspace") { e.preventDefault(); stepBack(); }
+      else if (e.key === "Escape") { e.preventDefault(); stopSwipe(selected, true); }
+    });
+    var refresh = function () { if (document.visibilityState !== "hidden" && !leaving) { syncMarks(); paintMarks(); render(); } };
+    ["storage", "focus", "pageshow"].forEach(function (name) { window.addEventListener(name, refresh); });
+    document.addEventListener("visibilitychange", refresh);
+    window.addEventListener("resize", function () { if (swiping && !leaving) isolate(selected); fitSwipe(); });
+    if (window.visualViewport) window.visualViewport.addEventListener("resize", fitSwipe);
+    if (typeof ResizeObserver !== "undefined") new ResizeObserver(fitSoon).observe(document.body);
+  }
   setEditing(false);
   setClosed(closed);
+  // The first visit shows the page as it is, with whatever explains the question. A reader who has begun goes on at once.
+  if (markSwipe && !closed && markCount()) startSwipe();
   }
   // Wait for the whole page: a script tag in the middle of the body must still see the content after it.
   if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", boot);
