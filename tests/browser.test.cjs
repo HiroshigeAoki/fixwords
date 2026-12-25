@@ -2237,6 +2237,24 @@ test('markSwipe: the last answer can be taken back, a hidden card offers no star
   assert.equal(await p.evaluate(() => document.querySelectorAll('[data-fixwords-away]').length + document.documentElement.getAttributeNames().join()), '0lang');
   await done(p);
 });
+test('markSwipe: sending is offered in the list, never next to the card being answered', async () => {
+  const p = await openSwipe('<article data-fixwords-mark="1"><p>Bun</p></article><article data-fixwords-mark="2"><p>Loaf</p></article>');
+  await p.evaluate(() => {
+    const send = document.getElementById('fixwords-send'); window.early = 0;
+    const look = () => { if (document.querySelector('.fixwords-selected') && send.getClientRects().length) window.early++; };
+    new MutationObserver(look).observe(document.getElementById('fixwords-bar'), { subtree: true, attributes: true, childList: true, characterData: true });
+  });
+  await swipe(p, [100, 100], [300, 100]);
+  await nextCard(p, '2');
+  await swipe(p, [100, 100], [300, 100]);
+  await p.locator('#fixwords-send').waitFor();
+  assert.equal(await p.evaluate(() => window.early), 0);
+  // In the list a tapped card gets its choices and the way to send, without the way back into the cards.
+  await p.locator('article').first().locator('.fixwords-stamp').tap();
+  assert.equal(await p.locator('#fixwords-send').isVisible(), true);
+  assert.equal(await p.locator('#fixwords-content').getByText('Go back').isVisible(), false);
+  await done(p);
+});
 test('markSwipe: what appears, grows or opens after a card is shown is not answered by reading it', async () => {
   const grow = p => p.locator('article').first().evaluate(a => { a.insertAdjacentHTML('beforeend', '<div style="height:1600px">Late</div>'); });
   const two = '<article data-fixwords-mark="1"><p>Loaf</p></article><article data-fixwords-mark="2"><p>Bun</p></article>';

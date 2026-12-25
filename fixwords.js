@@ -1038,13 +1038,13 @@
     if (markTap) renderDock();
     var short = content.hidden;
     // With a card selected only its choices show, until every item is judged: then the way to send must be in sight.
-    content.hidden = idle || (!!selected && !(pending && k === markIds.length)); secondary.hidden = !!selected; guide.hidden = !editing || all > 0; reset.hidden = !all;
+    content.hidden = idle || (!!selected && !(pending && k === markIds.length && !swiping)); secondary.hidden = !!selected; guide.hidden = !editing || all > 0; reset.hidden = !all;
     pageBtn.hidden = idle; if (pageNote) pageBtn.setAttribute("data-noted", ""); else pageBtn.removeAttribute("data-noted");
     toggle.textContent = t(editing ? "stop" : all ? "continue" : "startIdle");
     if (markSwipe && !swiping) {
       // After the last card the button takes its answer back.
       var open = markItems.some(function (m) { return !marks[m.id] && shown(m.node); });
-      startCards.hidden = editing || !(open || trail.length);
+      startCards.hidden = editing || !!selected || !(open || trail.length);
       startCards.textContent = t(open ? "swipeStart" : "swipeBack");
       if (open) startCards.removeAttribute("data-back"); else startCards.setAttribute("data-back", "");
     }
