@@ -98,6 +98,7 @@ For many short items answered on a phone. Add `"markSwipe": true` to a page made
 
 - The page opens as it is, with an "Answer one by one" button in the bar. Once an answer is saved, it opens at the next unanswered item.
 - Swipe right for the first choice, left for the second, up for the third. Every choice, up to six, is also a button.
+- On a phone a short item is stretched over the space above the bar, so a swipe can start almost anywhere.
 - Swiping up answers only when the item fits on the screen above the bar. On a longer item it scrolls, and on an item wider than the screen a sideways swipe does too, so the reader uses the buttons.
 - On a computer: the arrow keys or `1` to `6`, `Backspace` to go back, `Esc` for the list.
 - "Go back" takes back the last answer, "Skip" leaves an item for later, and "List & send" shows the whole page, where answers can be changed and sent at any point.

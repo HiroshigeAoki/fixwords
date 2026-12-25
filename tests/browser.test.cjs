@@ -2002,7 +2002,7 @@ async function swipe(p, from, to, { steps = 8, wait = 16, end = true } = {}) {
   if (!end) return cdp;
   await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
   // Chromium sends no click for a tap this soon after a swipe.
-  await p.waitForTimeout(350);
+  await p.waitForTimeout(500);
 }
 test('markSwipe: right, left and up answer one card at a time, and the list is the one markTap makes', async () => {
   const p = await open('marks-swipe', phone);
@@ -2288,6 +2288,28 @@ test('markSwipe: going back never takes the answer of a card out of sight, and t
   assert.deepEqual(await storedMarks(p), { 1: 'Same' });
   assert.equal(await p.locator('#fixwords-dock').isVisible(), false);
   await done(p);
+});
+test('markSwipe: on a phone a short card fills the space above the bar and leaves no trace', async () => {
+  const box = (p, sel) => p.locator(sel).evaluate(e => { const r = e.getBoundingClientRect(); return [r.left, r.top, innerWidth - r.right, r.bottom].map(Math.round); });
+  for (const [width, height] of [[390, 844], [390, 664], [320, 568]]) {
+    const p = await openSwipe('<main><section><article data-fixwords-mark="1" style="min-height:20px"><p>Bun</p></article><article data-fixwords-mark="2"><p>Loaf</p></article></section></main>',
+      'body{margin:0 auto;padding:20px 16px}main{max-width:300px;padding:10px}section{display:grid;grid-template-columns:1fr 1fr;gap:20px}article{padding:16px;border:1px solid}');
+    await p.setViewportSize({ width, height });
+    const bar = p.locator('#fixwords-bar');
+    await p.waitForFunction(() => Math.abs(document.querySelector('article').getBoundingClientRect().bottom + 8 - document.querySelector('#fixwords-bar').getBoundingClientRect().top) < 2, null, { timeout: 8000 });
+    assert.deepEqual((await box(p, 'article >> nth=0')).slice(0, 3), [8, 8, 8]);
+    assert.equal(await p.locator('html').getAttribute('data-fixwords-swipe'), 'up');
+    // Low in the card, far below its text.
+    const low = (await bar.boundingBox()).y - 40;
+    await swipe(p, [60, low], [280, low]);
+    await nextCard(p, '2');
+    await swipe(p, [160, low], [160, low - 200]);
+    await inList(p);
+    assert.deepEqual(await storedMarks(p), { 1: 'Same', 2: 'Unsure' });
+    assert.equal(await p.locator('[data-fixwords-frame]').count(), 0);
+    assert.deepEqual(await p.locator('article').evaluateAll(all => all.map(a => a.style.minHeight)), ['20px', '']);
+    await done(p);
+  }
 });
 test('markSwipe: a swipe that starts on a link does not follow it, and a tap does', async () => {
   const p = await open('marks-swipe', phone);

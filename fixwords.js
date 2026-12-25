@@ -813,6 +813,9 @@
     "html[data-fixwords-swipe=side],html[data-fixwords-swipe=side] .fixwords-selected{touch-action:pan-y pinch-zoom}html[data-fixwords-swipe=up],html[data-fixwords-swipe=up] .fixwords-selected{touch-action:pinch-zoom}" +
     "html[data-fixwords-swipe] .fixwords-selected:not(.fixwords-marked){outline:none}html[data-fixwords-swipe] .fixwords-selected.fixwords-marked{outline:4px solid var(--fixwords-color);outline-offset:0}" +
     "html[data-fixwords-swipe] .fixwords-stamp:empty,html[data-fixwords-dragging] .fixwords-note-pin{display:none!important}" +
+    // On a phone the card takes the whole width; the elements around it only add empty space there.
+    "@media(max-width:600px){[data-fixwords-frame]{box-sizing:border-box!important;width:auto!important;min-width:0!important;max-width:none!important;margin:0!important}" +
+    "[data-fixwords-frame=around],[data-fixwords-frame=block]{padding:0!important;border:0!important}[data-fixwords-frame=block]{display:block!important}[data-fixwords-frame=card]{margin:8px!important}}" +
     "html[data-fixwords-swipe] #fixwords-dock{grid-template-columns:repeat(4,minmax(0,1fr))}html[data-fixwords-swipe] #fixwords-choices{grid-template-columns:repeat(var(--fixwords-columns),minmax(0,1fr))}" +
     "html[data-fixwords-swipe] #fixwords-choices button{min-height:52px;font-size:15px;font-weight:600}#fixwords-choices button[data-arrow]:before{content:attr(data-arrow) ' '}#fixwords-dock button:disabled{opacity:.45;cursor:default}}";
   // Every colour can be set by the page, for light and dark alike: --accent is --fixwords-accent there.
@@ -1640,7 +1643,7 @@
   // The card view: the page shows one unanswered card at a time, and an answer brings the next one. Everything else is
   // only hidden, so the verdicts, the saved state and the list are the same as without it.
   // Swiping right, left and up gives the first, second and third choice.
-  var ARROWS = ["→", "←", "↑"], deck = [], trail = [], away = [], drag = null, swiped = 0, springing = 0, canUp = false, free = false;
+  var ARROWS = ["→", "←", "↑"], deck = [], trail = [], away = [], frame = [], filled = null, drag = null, swiped = 0, springing = 0, canUp = false, free = false;
   // The page may grow inside a scrolling element without the body changing its size.
   var cardSize = typeof ResizeObserver !== "undefined" ? new ResizeObserver(fitSwipe) : null;
   var toward = markSwipe ? element("div", "toward", document.body) : null;
@@ -1648,7 +1651,9 @@
   function calm() { return window.matchMedia("(prefers-reduced-motion:reduce)").matches; }
   function isolate(card) {
     away.forEach(function (node) { node.removeAttribute("data-fixwords-away"); });
-    away = [];
+    frame.forEach(function (node) { node.removeAttribute("data-fixwords-frame"); });
+    if (filled) { filled.node.style.setProperty("min-height", filled.value, filled.priority); filled = null; }
+    away = []; frame = [];
     function add(other) {
       // The head of a table still explains its row.
       if (/^fixwords-/.test(other.id) || other.matches(".fixwords-note-pin,.fixwords-deleted-tag,thead,caption,colgroup,dialog,[popover]")) return;
@@ -1668,12 +1673,32 @@
       Array.prototype.forEach.call(node.parentElement.children, function (other) { if (other !== node) add(other); });
     }
     away.forEach(function (node) { node.setAttribute("data-fixwords-away", ""); });
+    // A row or a cell keeps the size its table gives it.
+    if (!card || /^table-/.test(getComputedStyle(card.node).display)) return;
+    filled = { node: card.node, value: card.node.style.getPropertyValue("min-height"), priority: card.node.style.getPropertyPriority("min-height") };
+    var kinds = [];
+    for (node = card.node; node && node !== document.documentElement; node = node.parentElement) {
+      frame.push(node);
+      kinds.push(node === card.node ? "card" : /flex|grid/.test(getComputedStyle(node).display) ? "block" : "around");
+    }
+    frame.forEach(function (node, i) { node.setAttribute("data-fixwords-frame", kinds[i]); });
+  }
+  // A short card on a phone reaches down to the bar.
+  function fillCard(root) {
+    if (!filled) return;
+    var style = filled.node.style;
+    style.setProperty("min-height", filled.value, filled.priority);
+    if (!window.matchMedia("(max-width:600px)").matches) return;
+    var own = getComputedStyle(filled.node).minHeight, top = filled.node.getBoundingClientRect().top;
+    for (var node = filled.node.parentElement; node; node = node.parentElement) top += node.scrollTop;
+    style.setProperty("min-height", Math.max(/px$/.test(own) ? parseFloat(own) : 0, Math.floor(root.clientHeight - top - room - 8)) + "px", "important");
   }
   // A swipe is an answer only where it does not move the page: up when nothing can scroll, sideways when nothing is wider
   // than the screen. On a longer or wider card it is how the reader reads on.
   function fitSwipe() {
     var root = document.scrollingElement || document.documentElement, html = document.documentElement;
     if (!swiping || !selected || html.hasAttribute("data-fixwords-dragging")) return;
+    fillCard(root);
     canUp = root.scrollHeight <= root.clientHeight + 1;
     // Zoomed in, a sideways drag moves the view.
     free = root.scrollWidth > root.clientWidth + 1 || (!!window.visualViewport && window.visualViewport.scale > 1.01);
