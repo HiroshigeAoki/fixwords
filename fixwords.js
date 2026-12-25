@@ -1641,6 +1641,8 @@
   // only hidden, so the verdicts, the saved state and the list are the same as without it.
   // Swiping right, left and up gives the first, second and third choice.
   var ARROWS = ["→", "←", "↑"], deck = [], trail = [], away = [], drag = null, swiped = 0, springing = 0, canUp = false, free = false;
+  // The page may grow inside a scrolling element without the body changing its size.
+  var cardSize = typeof ResizeObserver !== "undefined" ? new ResizeObserver(fitSwipe) : null;
   var toward = markSwipe ? element("div", "toward", document.body) : null;
   if (markSwipe) { toward.hidden = true; toward.setAttribute("aria-hidden", "true"); }
   function calm() { return window.matchMedia("(prefers-reduced-motion:reduce)").matches; }
@@ -1654,7 +1656,12 @@
       var style = getComputedStyle(other);
       if (style.display === "none" || (style.visibility === "hidden" && style.position === "fixed") ||
           (isSvg(other) && !other.getBoundingClientRect().height)) return;
-      if (other.querySelector("dialog,[popover]")) Array.prototype.forEach.call(other.children, add);
+      // A window that belongs to another card goes with it.
+      var shared = Array.prototype.some.call(other.querySelectorAll("dialog,[popover]"), function (box) {
+        var owner = box.closest("[data-fixwords-mark]");
+        return !owner || !other.contains(owner);
+      });
+      if (shared) Array.prototype.forEach.call(other.children, add);
       else away.push(other);
     }
     for (var node = card && card.node; node && node !== document.body; node = node.parentElement) {
@@ -1666,13 +1673,15 @@
   // than the screen. On a longer or wider card it is how the reader reads on.
   function fitSwipe() {
     var root = document.scrollingElement || document.documentElement, html = document.documentElement;
-    if (!swiping || html.hasAttribute("data-fixwords-dragging")) return;
+    if (!swiping || !selected || html.hasAttribute("data-fixwords-dragging")) return;
     canUp = root.scrollHeight <= root.clientHeight + 1;
-    for (var node = selected.node; canUp && node && node !== root; node = node.parentElement) {
-      if (node.scrollHeight > node.clientHeight + 1 && /auto|scroll/.test(getComputedStyle(node).overflowY)) canUp = false;
-    }
     // Zoomed in, a sideways drag moves the view.
     free = root.scrollWidth > root.clientWidth + 1 || (!!window.visualViewport && window.visualViewport.scale > 1.01);
+    for (var node = selected.node; node && node !== root; node = node.parentElement) {
+      var style = getComputedStyle(node);
+      if (node.scrollHeight > node.clientHeight + 1 && /auto|scroll/.test(style.overflowY)) canUp = false;
+      if (node.scrollWidth > node.clientWidth + 1 && /auto|scroll/.test(style.overflowX)) free = true;
+    }
     if (free) canUp = false;
     html.setAttribute("data-fixwords-swipe", free ? "free" : canUp ? "up" : "side");
     radios.forEach(function (b, i) {
@@ -1683,12 +1692,20 @@
     window.clearTimeout(springing); springing = 0; drag = null; toward.hidden = true;
     document.documentElement.removeAttribute("data-fixwords-dragging");
     if (selected) ["translate", "rotate", "transition"].forEach(function (name) { selected.node.style.removeProperty(name); });
+    fitSwipe();
+  }
+  // Input elsewhere, such as in a window the card opened, is not about the card.
+  function onCard(target) {
+    if (!target.closest || target.closest("dialog,[popover]")) return false;
+    try { if (document.querySelector("dialog:modal")) return false; } catch (e) { /* Older browsers do not know :modal. */ }
+    return target === spacer || selected.node.contains(target) || target.contains(selected.node);
   }
   function showCard(card) {
     var hidden = tucked;
     settle(); isolate(card); selectCard(card, true);
     if (hidden) { tucked = true; render(); }
     fitSwipe();
+    if (cardSize) { cardSize.disconnect(); cardSize.observe(card.node); }
   }
   // The next unanswered card, starting over from the top for the skipped ones.
   function openCard(from) {
@@ -1756,8 +1773,13 @@
   }
   function stepBack() {
     if (leaving || !trail.length) return;
-    settle();
-    var card = trail.pop();
+    var card;
+    if (swiping) settle();
+    isolate(null);
+    // An answer on a card that is out of sight now, as in a closed section, stays.
+    do { card = trail.pop(); } while (card && !shown(card.node));
+    if (!card) { if (swiping) showCard(selected); else render(); return; }
+    if (!swiping) { setEditing(false); swiping = true; arrange(true); }
     setMark(card.id, ""); showCard(card);
   }
   function release() {
@@ -1773,7 +1795,7 @@
     // A section the reader opens may hold unanswered cards.
     document.addEventListener("toggle", function () { if (!swiping) render(); }, true);
     startCards.addEventListener("click", function () {
-      if (startCards.hasAttribute("data-back")) { setEditing(false); swiping = true; arrange(true); stepBack(); }
+      if (startCards.hasAttribute("data-back")) stepBack();
       else startSwipe();
       if (swiping) radios[1 % radios.length].focus({ preventScroll: true });
     });
@@ -1782,9 +1804,10 @@
       if (!swiping || leaving) return;
       if (drag) return release();
       // A mouse selects text, and the strip at each edge of the screen belongs to the phone's back gesture.
-      if (!e.isPrimary || e.pointerType === "mouse" || noteInput || free || e.clientX < 24 || e.clientX > window.innerWidth - 24 ||
-          (e.target.closest && e.target.closest("#fixwords-bar,#fixwords-handle,#fixwords-note-editor,.fixwords-note-pin,.fixwords-deleted-tag,input,textarea,select,audio,video"))) return;
+      if (!e.isPrimary || e.pointerType === "mouse" || noteInput || !onCard(e.target) || e.clientX < 24 || e.clientX > window.innerWidth - 24 ||
+          e.target.closest("input,textarea,select,audio,video")) return;
       settle();
+      if (free) return;
       drag = { id: e.pointerId, x: e.clientX, y: e.clientY, time: e.timeStamp, axis: "", move: 0, choice: 0 };
     }, true);
     document.addEventListener("pointermove", function (e) {
@@ -1821,7 +1844,8 @@
     }, true);
     document.addEventListener("keydown", function (e) {
       if (!swiping || noteInput || e.defaultPrevented || composing(e) || e.ctrlKey || e.metaKey || e.altKey || e.shiftKey ||
-          e.target.isContentEditable || e.target.closest("input,textarea,select,audio,video")) return;
+          e.target.isContentEditable || e.target.closest("input,textarea,select,audio,video") || !(bar.contains(e.target) || handle.contains(e.target) || onCard(e.target))) return;
+      if (!drag) fitSwipe();
       var i = { ArrowRight: 0, ArrowLeft: 1, ArrowUp: 2 }[e.key];
       if (/^[1-6]$/.test(e.key)) i = +e.key - 1;
       if (e.key === "ArrowUp" ? !canUp : free && /^Arrow/.test(e.key)) return;
@@ -1832,7 +1856,7 @@
       else if (e.key === "Backspace") { e.preventDefault(); stepBack(); }
       else if (e.key === "Escape") { e.preventDefault(); stopSwipe(selected, true); }
     });
-    window.addEventListener("resize", fitSwipe);
+    window.addEventListener("resize", function () { if (swiping && !leaving) isolate(selected); fitSwipe(); });
     if (window.visualViewport) window.visualViewport.addEventListener("resize", fitSwipe);
     if (typeof ResizeObserver !== "undefined") new ResizeObserver(fitSwipe).observe(document.body);
   }
