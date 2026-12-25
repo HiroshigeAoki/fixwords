@@ -32,7 +32,7 @@ Open the page, straight from the file if you like, and a "Fix wording" bar appea
 
 **Reset changes** takes back one change or all of them. Edits stay in that browser (localStorage) until you reset them.
 
-While editing, links and buttons on the page act as text to edit. Editing the whole page stays on after sending; **Finish editing** ends it.
+While editing, links and buttons whose text can be edited act as text. Editing the whole page stays on after sending; **Finish editing** ends it.
 Leaving or reloading the page before sending brings up the browser's warning.
 
 ## Settings (optional)
@@ -64,7 +64,7 @@ in the list.
 - With `"markTap": true`, tap anywhere on an item to see the choices, Fix wording and Comment in the bottom bar.
   - Sending: once every item is judged, the send button joins the choices until the list is sent. To send earlier, press Done on the last item, or
     tap the selected item again to deselect it.
-  - Reasons: a choice in `markNote` does not open the comment field here. It turns Comment into Add a reason, which is the
+  - Reasons: a choice in `markNote` does not open the comment field here. It turns Comment into Add a reason (Edit comment once there is one), which is the
     same comment, on the item's first text. The bar is hidden while a comment is being written.
   - Space: the verdict label sits on the item's top right edge, half of it above the item (inside it, if the item clips its
     overflow). Leave about 28px between items.

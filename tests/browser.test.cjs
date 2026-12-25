@@ -2446,8 +2446,10 @@ test('markTap: the send button keeps the page and the keyboard in place when it 
   let before = await top();
   await p.keyboard.press('1');
   assert.equal(await top(), before);
-  await p.keyboard.press('1');
+  // Unfolded, the bar is taller than when it was folded: the card is brought clear of it.
   await p.locator('#fixwords-handle').click();
+  assert.equal(await clear(), true);
+  await radio.click();
   // Scrolled away from the item: the last verdict leaves the page where it is.
   await p.evaluate(() => scrollTo(0, 0));
   await radio.click();
@@ -2456,6 +2458,8 @@ test('markTap: the send button keeps the page and the keyboard in place when it 
   await send.focus();
   await p.keyboard.press('1');
   assert.equal(await send.isVisible(), false);
+  await p.waitForTimeout(400); // The browser takes the focus off a hidden button a moment later.
+  assert.equal(await radio.evaluate(n => n === document.activeElement), true);
   await p.keyboard.press('1');
   assert.equal(await send.isVisible(), true);
   // The button can also come back through a comment written after sending.
@@ -2467,6 +2471,25 @@ test('markTap: the send button keeps the page and the keyboard in place when it 
   await p.keyboard.type('Too dear'); await p.keyboard.press('Control+Enter');
   assert.equal(await send.isVisible(), true);
   assert.equal(await clear(), true);
+  await done(p);
+});
+test('markTap: the line being typed on a tall card is not covered when the send button appears', async () => {
+  const p = await openStyled({}, 'article p{padding-top:1200px}', { viewport: { width: 390, height: 844 }, permissions: ['clipboard-read', 'clipboard-write'] });
+  const cards = p.locator('article'), send = p.locator('#fixwords-send');
+  for (const i of [0, 1, 3, 4]) { await cards.nth(i).locator('.fixwords-stamp').click(); await p.getByRole('radio').first().click(); }
+  await send.click();
+  await p.locator('#fixwords-panel').waitFor();
+  await cards.nth(1).locator('.fixwords-stamp').click();
+  await p.locator('#fixwords-dock').getByText('Fix wording').click();
+  const gap = () => p.evaluate(() => document.getElementById('fixwords-bar').getBoundingClientRect().top - document.querySelector('article p').getBoundingClientRect().bottom);
+  await p.locator('article p').evaluate(n => n.focus({ preventScroll: true }));
+  await p.keyboard.press('End');
+  await p.evaluate(() => scrollBy(0, document.querySelector('article p').getBoundingClientRect().bottom - document.getElementById('fixwords-bar').getBoundingClientRect().top + 4));
+  assert.equal(await send.isVisible(), false);
+  assert.ok(await gap() >= 0);
+  await p.keyboard.type('x');
+  assert.equal(await send.isVisible(), true);
+  assert.ok(await gap() >= 0, 'the typed line stays above the bar');
   await done(p);
 });
 test('a comment pin enlarged by the page stays inside the page', async () => {

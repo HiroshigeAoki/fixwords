@@ -886,6 +886,13 @@
     if (reveal && rect.top < 20) move = rect.top - 20;
     if (move) window.scrollBy({ top: move, behavior: "instant" });
   }
+  // On a card taller than the screen, the line being typed matters more than the card's end.
+  function liftCaret() {
+    var at = window.getSelection();
+    if (!editing || !at.rangeCount || !selected.node.contains(at.anchorNode)) return;
+    var line = at.getRangeAt(0).getBoundingClientRect(), under = line.bottom - bar.getBoundingClientRect().top + 14;
+    if (line.height && under > 0) window.scrollBy({ top: under, behavior: "instant" });
+  }
   // A tap only lifts the card clear of the bar; Next (reveal) also brings a card that is off screen into view.
   function selectCard(card, reveal) {
     if (editing || noteInput) setEditing(false);
@@ -1032,11 +1039,11 @@
   }
   function render() {
     var e = changes().length, d = deletions().length, m = noteCount(), k = markCount(), n = e + d + m, all = n + k, pending = all && unsent(), idle = !selected && !editing && !all && !markSwipe;
+    var short = content.hidden || bar.hidden;
     bar.hidden = closed || tucked || !!noteInput; handle.hidden = !!noteInput || !bar.hidden; hide.hidden = idle;
     if (idle) bar.setAttribute("data-idle", ""); else bar.removeAttribute("data-idle");
     start.hidden = !idle; status.hidden = idle;
     if (markTap) renderDock();
-    var short = content.hidden;
     // With a card selected only its choices show, until every item is judged: then the way to send must be in sight.
     content.hidden = idle || (!!selected && !(pending && k === markIds.length && !swiping)); secondary.hidden = !!selected; guide.hidden = !editing || all > 0; reset.hidden = !all;
     pageBtn.hidden = idle; if (pageNote) pageBtn.setAttribute("data-noted", ""); else pageBtn.removeAttribute("data-noted");
@@ -1071,7 +1078,7 @@
     layout();
     // The send button makes the bar taller. A card the reader has scrolled away from stays where it is.
     if (selected && short && !content.hidden && !bar.hidden &&
-        selected.node.getBoundingClientRect().top < bar.getBoundingClientRect().top) lift(selected);
+        selected.node.getBoundingClientRect().top < bar.getBoundingClientRect().top) { lift(selected); liftCaret(); }
   }
   // The box exists while editing, or while the label is changed; it is rebuilt on every call
   // because its size follows the label's current text and layout.
