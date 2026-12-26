@@ -2237,6 +2237,26 @@ test('markSwipe: the last answer can be taken back, a hidden card offers no star
   assert.equal(await p.evaluate(() => document.querySelectorAll('[data-fixwords-away]').length + document.documentElement.getAttributeNames().join()), '0lang');
   await done(p);
 });
+test('markSwipe: sending is offered in the list, never next to the card being answered', async () => {
+  const p = await openSwipe('<article data-fixwords-mark="1"><p>Bun</p></article><article data-fixwords-mark="2"><p>Loaf</p></article>');
+  await p.evaluate(() => {
+    const send = document.getElementById('fixwords-send'); window.early = 0;
+    const look = () => { if (document.querySelector('.fixwords-selected') && send.getClientRects().length) window.early++; };
+    new MutationObserver(look).observe(document.getElementById('fixwords-bar'), { subtree: true, attributes: true, childList: true, characterData: true });
+  });
+  await swipe(p, [100, 100], [300, 100]);
+  await nextCard(p, '2');
+  await swipe(p, [100, 100], [300, 100]);
+  await p.locator('#fixwords-send').waitFor();
+  assert.equal(await p.evaluate(() => window.early), 0);
+  // In the list a tapped card gets its choices and the way to send, without the way back into the cards.
+  // A click: Chromium drops a tap that comes too soon after a swipe.
+  await p.locator('article').first().locator('.fixwords-stamp').click();
+  await p.locator('.fixwords-selected').waitFor();
+  assert.equal(await p.locator('#fixwords-send').isVisible(), true);
+  assert.equal(await p.locator('#fixwords-content').getByText('Go back').isVisible(), false);
+  await done(p);
+});
 test('markSwipe: what appears, grows or opens after a card is shown is not answered by reading it', async () => {
   const grow = p => p.locator('article').first().evaluate(a => { a.insertAdjacentHTML('beforeend', '<div style="height:1600px">Late</div>'); });
   const two = '<article data-fixwords-mark="1"><p>Loaf</p></article><article data-fixwords-mark="2"><p>Bun</p></article>';
@@ -2378,6 +2398,107 @@ test('markTap: the page words the bar and the report keeps its own words', async
   assert.equal(await p.locator('#fixwords-panel').getAttribute('aria-label'), 'Hand it to the baker');
   assert.equal(await p.inputValue('#fixwords-panel textarea'), ['Bakery price tags — Wording changes', '', 'Verdicts (1 of 4)', 'Check?: Roll',
     'Unmarked: Loaf, Bun, Pie', '', '1. Before: Roll $2', '   After: Roll $4', '', '2. Comment on: Roll $2 (item “Roll”)', '   Note: Check price'].join('\n'));
+  await done(p);
+});
+test('markTap: once every item is judged the bar offers sending, until the list is sent', async () => {
+  const p = await open('marks-tap', { viewport: { width: 390, height: 844 }, permissions: ['clipboard-read', 'clipboard-write'] });
+  const send = p.locator('#fixwords-send'), cards = p.locator('article');
+  // Judged out of order, so the last verdict is not on the last card. The two Roll cards share one.
+  for (const i of [0, 1, 3]) {
+    await cards.nth(i).locator('.fixwords-stamp').click();
+    await p.getByRole('radio').first().click();
+    assert.equal(await send.isVisible(), false);
+  }
+  await cards.last().locator('.fixwords-stamp').click();
+  await p.getByRole('radio').first().click();
+  assert.equal(await send.isVisible(), true);
+  assert.equal(await p.locator('#fixwords-reset').isVisible(), false);
+  const box = async l => l.evaluate(n => { const r = n.getBoundingClientRect(); return { top: r.top, bottom: r.bottom }; });
+  assert.ok((await box(send)).top >= (await box(p.locator('#fixwords-dock'))).bottom, 'send comes after the choices');
+  assert.ok((await box(cards.last())).bottom <= (await box(p.locator('#fixwords-bar'))).top, 'the card stays clear of the taller bar');
+  // Taking a verdict back takes the button away again.
+  await p.getByRole('radio').first().click();
+  assert.equal(await send.isVisible(), false);
+  await p.getByRole('radio').first().click();
+  // Sending from an open edit ends the edit and opens the usual panel.
+  await p.locator('#fixwords-dock').getByText('Fix wording').click();
+  await send.click();
+  await p.locator('#fixwords-panel').waitFor();
+  assert.match(await p.evaluate(() => navigator.clipboard.readText()), /Verdicts \(4 of 4\)/);
+  assert.equal(await p.locator('.fixwords-selected').count(), 0);
+  assert.equal(await p.locator('body.fixwords-editing').count(), 0);
+  // Already sent: looking at a card does not ask for it again; a new verdict does.
+  await cards.nth(1).locator('.fixwords-stamp').click();
+  assert.equal(await send.isVisible(), false);
+  await p.getByRole('radio').nth(1).click();
+  assert.equal(await send.isVisible(), true);
+  await done(p);
+});
+test('markTap: the send button keeps the page and the keyboard in place when it appears', async () => {
+  const p = await openStyled({}, 'article{min-height:400px!important}', { viewport: { width: 390, height: 844 } });
+  const cards = p.locator('article'), radio = p.getByRole('radio').first(), send = p.locator('#fixwords-send');
+  const top = () => p.evaluate(() => scrollY), clear = () => p.evaluate(() => document.querySelector('.fixwords-selected').getBoundingClientRect().bottom <= document.getElementById('fixwords-bar').getBoundingClientRect().top);
+  for (const i of [0, 1, 3]) { await cards.nth(i).locator('.fixwords-stamp').click(); await radio.click(); }
+  await cards.last().locator('.fixwords-stamp').click();
+  // Folded bar: the last verdict by key does not scroll.
+  await p.locator('#fixwords-hide').click();
+  await cards.last().locator('.fixwords-stamp').focus();
+  let before = await top();
+  await p.keyboard.press('1');
+  assert.equal(await top(), before);
+  // Unfolded, the bar is taller than when it was folded: the card is brought clear of it.
+  await p.locator('#fixwords-handle').click();
+  assert.equal(await clear(), true);
+  await radio.click();
+  // Scrolled away from the item: the last verdict leaves the page where it is.
+  await p.evaluate(() => scrollTo(0, 0));
+  await radio.click();
+  assert.equal(await top(), 0);
+  // A key that takes the button away hands its focus to the choice.
+  await send.focus();
+  await p.keyboard.press('1');
+  assert.equal(await send.isVisible(), false);
+  await p.waitForTimeout(400); // The browser takes the focus off a hidden button a moment later.
+  assert.equal(await radio.evaluate(n => n === document.activeElement), true);
+  await p.keyboard.press('1');
+  assert.equal(await send.isVisible(), true);
+  // The button can also come back through a comment written after sending.
+  await send.click();
+  await p.locator('#fixwords-panel').waitFor();
+  await cards.nth(1).locator('.fixwords-stamp').click();
+  assert.equal(await send.isVisible(), false);
+  await p.locator('#fixwords-dock').getByText('Comment').click();
+  await p.keyboard.type('Too dear'); await p.keyboard.press('Control+Enter');
+  assert.equal(await send.isVisible(), true);
+  assert.equal(await clear(), true);
+  await done(p);
+});
+test('markTap: the line being typed on a tall card is not covered when the send button appears', async () => {
+  const p = await openStyled({}, 'article p{padding-top:1200px}', { viewport: { width: 390, height: 844 }, permissions: ['clipboard-read', 'clipboard-write'] });
+  const cards = p.locator('article'), send = p.locator('#fixwords-send');
+  for (const i of [0, 1, 3, 4]) { await cards.nth(i).locator('.fixwords-stamp').click(); await p.getByRole('radio').first().click(); }
+  await send.click();
+  await p.locator('#fixwords-panel').waitFor();
+  await cards.nth(1).locator('.fixwords-stamp').click();
+  await p.locator('#fixwords-dock').getByText('Fix wording').click();
+  const gap = () => p.evaluate(() => document.getElementById('fixwords-bar').getBoundingClientRect().top - document.querySelector('article p').getBoundingClientRect().bottom);
+  await p.locator('article p').evaluate(n => n.focus({ preventScroll: true }));
+  await p.keyboard.press('End');
+  await p.evaluate(() => scrollBy(0, document.querySelector('article p').getBoundingClientRect().bottom - document.getElementById('fixwords-bar').getBoundingClientRect().top + 4));
+  assert.equal(await send.isVisible(), false);
+  assert.ok(await gap() >= 0);
+  await p.keyboard.type('x');
+  assert.equal(await send.isVisible(), true);
+  assert.ok(await gap() >= 0, 'the typed line stays above the bar');
+  await done(p);
+});
+test('a comment pin enlarged by the page stays inside the page', async () => {
+  const p = await openStyled({}, 'button.fixwords-note-pin{width:44px;height:44px;line-height:44px}article{margin:32px 0!important;padding:24px 0!important}article p{text-align:right}', { viewport: { width: 390, height: 844 } });
+  await p.locator('article').nth(1).locator('.fixwords-stamp').click();
+  await p.locator('#fixwords-dock').getByText('Comment').click();
+  await p.keyboard.type('Too dear'); await p.keyboard.press('Control+Enter');
+  assert.ok(await p.locator('.fixwords-note-pin').first().evaluate(n => n.getBoundingClientRect().right) <= 390);
+  assert.equal(await p.evaluate(() => document.documentElement.scrollWidth), 390);
   await done(p);
 });
 test('markTap: labels that are unusable or not for the bar are ignored', async () => {

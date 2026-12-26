@@ -807,6 +807,7 @@
     ".fixwords-selected{outline:3px dashed currentColor;outline-offset:5px}.fixwords-selected.fixwords-marked{outline:3px dashed currentColor;outline-offset:6px;box-shadow:0 0 0 4px var(--fixwords-color),inset 0 0 0 100vmax color-mix(in srgb,var(--fixwords-color) 12%,transparent)}" +
     ".fixwords-selected>.fixwords-stamp{box-shadow:0 0 0 2px white,0 0 0 5px #2563eb}" +
     "#fixwords-dock{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px;overflow-wrap:anywhere;font-size:14px}" +
+    "#fixwords-dock:not([hidden])+#fixwords-content{margin-top:8px}" +
     "#fixwords-dock-label,#fixwords-choices{grid-column:1/-1}#fixwords-dock-label{color:var(--muted)}" +
     "#fixwords-choices{display:grid;grid-template-columns:repeat(auto-fit,minmax(90px,1fr));gap:6px;grid-auto-rows:1fr}" +
     "#fixwords-dock button{width:auto;margin:0;border:1px solid var(--muted);padding:4px;line-height:1.2;white-space:normal;overflow-wrap:anywhere}" +
@@ -879,6 +880,19 @@
   function following() {
     return markItems.slice(markItems.indexOf(selected) + 1).filter(function (m) { return shown(m.node); })[0] || null;
   }
+  function lift(card, reveal) {
+    var rect = card.node.getBoundingClientRect(), over = bar.getBoundingClientRect(), move = 0;
+    if (rect.right > over.left && rect.bottom > over.top - 14) move = Math.max(0, Math.min(rect.top - 20, rect.bottom - over.top + 14));
+    if (reveal && rect.top < 20) move = rect.top - 20;
+    if (move) window.scrollBy({ top: move, behavior: "instant" });
+  }
+  // On a card taller than the screen, the line being typed matters more than the card's end.
+  function liftCaret() {
+    var at = window.getSelection();
+    if (!editing || !at.rangeCount || !selected.node.contains(at.anchorNode)) return;
+    var line = at.getRangeAt(0).getBoundingClientRect(), under = line.bottom - bar.getBoundingClientRect().top + 14;
+    if (line.height && under > 0) window.scrollBy({ top: under, behavior: "instant" });
+  }
   // A tap only lifts the card clear of the bar; Next (reveal) also brings a card that is off screen into view.
   function selectCard(card, reveal) {
     if (editing || noteInput) setEditing(false);
@@ -887,17 +901,14 @@
     paintMarks(); hideSheet(); persist(); placePins();
     if (!card) return;
     if (reveal) card.node.scrollIntoView({ block: "nearest", behavior: "instant" });
-    var rect = card.node.getBoundingClientRect(), over = bar.getBoundingClientRect(), move = 0;
-    if (rect.right > over.left && rect.bottom > over.top - 14) move = Math.max(0, Math.min(rect.top - 20, rect.bottom - over.top + 14));
-    if (reveal && rect.top < 20) move = rect.top - 20;
-    if (move) window.scrollBy({ top: move, behavior: "instant" });
+    lift(card, reveal);
   }
   function pickChoice(i) {
     var choice = choices[i];
     setMark(selected.id, marks[selected.id] === choice ? "" : choice);
   }
   if (markTap) {
-    dock = element("div", "dock", bar);
+    dock = element("div", "dock"); bar.insertBefore(dock, content);
     dockLabel = element("div", "dock-label", dock);
     var group = element("div", "choices", dock);
     group.setAttribute("role", "radiogroup"); group.setAttribute("aria-labelledby", dockLabel.id);
@@ -954,7 +965,10 @@
         var stamp = selected.stamp;
         selectCard(null); stamp.focus();
       } else if (/^[1-6]$/.test(e.key) && +e.key <= choices.length) {
+        var last = document.activeElement;
         e.preventDefault(); pickChoice(+e.key - 1);
+        // Taking a verdict back hides the send button, which may hold the focus.
+        if (last === send && content.hidden) radios[+e.key - 1].focus();
       }
     });
     paintMarks();
@@ -1025,17 +1039,19 @@
   }
   function render() {
     var e = changes().length, d = deletions().length, m = noteCount(), k = markCount(), n = e + d + m, all = n + k, pending = all && unsent(), idle = !selected && !editing && !all && !markSwipe;
+    var short = content.hidden || bar.hidden;
     bar.hidden = closed || tucked || !!noteInput; handle.hidden = !!noteInput || !bar.hidden; hide.hidden = idle;
     if (idle) bar.setAttribute("data-idle", ""); else bar.removeAttribute("data-idle");
     start.hidden = !idle; status.hidden = idle;
     if (markTap) renderDock();
-    content.hidden = idle || !!selected; guide.hidden = !editing || all > 0; reset.hidden = !all;
+    // With a card selected only its choices show, until every item is judged: then the way to send must be in sight.
+    content.hidden = idle || (!!selected && !(pending && k === markIds.length && !swiping)); secondary.hidden = !!selected; guide.hidden = !editing || all > 0; reset.hidden = !all;
     pageBtn.hidden = idle; if (pageNote) pageBtn.setAttribute("data-noted", ""); else pageBtn.removeAttribute("data-noted");
     toggle.textContent = t(editing ? "stop" : all ? "continue" : "startIdle");
     if (markSwipe && !swiping) {
       // After the last card the button takes its answer back.
       var open = markItems.some(function (m) { return !marks[m.id] && shown(m.node); });
-      startCards.hidden = editing || !(open || trail.length);
+      startCards.hidden = editing || !!selected || !(open || trail.length);
       startCards.textContent = t(open ? "swipeStart" : "swipeBack");
       if (open) startCards.removeAttribute("data-back"); else startCards.setAttribute("data-back", "");
     }
@@ -1060,6 +1076,9 @@
     handle.setAttribute("aria-label", t("open") + (pending ? t("unsent", { n: all }) : ""));
     if (!bar.hidden) reveal(bar); else bar.removeAttribute("data-visible");
     layout();
+    // The send button makes the bar taller. A card the reader has scrolled away from stays where it is.
+    if (selected && short && !content.hidden && !bar.hidden &&
+        selected.node.getBoundingClientRect().top < bar.getBoundingClientRect().top) { lift(selected); liftCaret(); }
   }
   // The box exists while editing, or while the label is changed; it is rebuilt on every call
   // because its size follows the label's current text and layout.
@@ -1110,7 +1129,7 @@
     });
     if (!pinned.length) return;
     // Where left/top 0 puts a pin: its containing block depends on the page's own layout, and all pins share it.
-    pinned[0].pin.style.left = pinned[0].pin.style.top = "0px";
+    pinned[0].pin.style.left = pinned[0].pin.style.top = "0px"; pinned[0].pin.hidden = false;
     var zero = pinned[0].pin.getBoundingClientRect(), viewport = document.documentElement.clientWidth;
     var ends = pinned.map(function (it) {
       if (it.svg) return it.node.getBoundingClientRect();
@@ -1118,13 +1137,13 @@
       var rects = range.getClientRects(); return rects[rects.length - 1] || null;
     });
     pinned.forEach(function (it, i) {
-      var end = ends[i], size = 32;
+      var end = ends[i];
       it.pin.hidden = !end || (!end.width && !end.height);
       if (it.pin.hidden) return;
       // With no room left on the line, the pin overlaps the end of the text instead of widening the page.
-      var left = Math.max(0, Math.min(end.right + (it.svg ? 4 : 2), viewport - size - 4));
+      var left = Math.max(0, Math.min(end.right + (it.svg ? 4 : 2), viewport - zero.width - 4));
       it.pin.style.left = left - zero.left + "px";
-      it.pin.style.top = end.top + end.height / 2 - size / 2 - zero.top + "px";
+      it.pin.style.top = end.top + end.height / 2 - zero.height / 2 - zero.top + "px";
     });
   }
 
@@ -1603,6 +1622,7 @@
   }, true);
   send.addEventListener("click", function () {
     finishSvg(false, false); finishNote(false, false);
+    if (selected) selectCard(null);
     if (!total()) { status.style.opacity = ".25"; window.setTimeout(function () { status.style.opacity = "1"; }, 180); return; }
     if (busy) return; busy = true; render();
     // Desktop browsers also expose Web Share, but a copy is what people there expect; the sheet still offers sharing.
