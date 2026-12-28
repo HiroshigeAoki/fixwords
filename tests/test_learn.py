@@ -148,10 +148,16 @@ class LearnTest(unittest.TestCase):
         for item in ['2. 元：a\n   新：b', '2. 元（2か所目／全3か所）：a\n   新：b', '2. （図）元：a\n   新：b',
                      '2. コメント（ページ全体）\n   内容：b', '2. コメント（対象：a）\n   内容：b', '2. 削除：a',
                      '2. Before: a\n   After: b', '2. Comment on: a\n   Note: b', '2. Comment (whole page)\n   Note: b',
-                     '2. Delete: a', '2. (figure) Before: a\n   After: b']:
-            for other in ('-----', 'unexpected'):
+                     '2. Delete: a', '2. (figure) Before: a\n   After: b', '2. 元:a\n   新:b', '2. Before：a\n   After：b',
+                     '2. 削除（2か所目／全3か所）：a', '2. Delete (occurrence 2 of 3): a',
+                     '2. Before (occurrence 2 of 3): a\n   After: b', '2. （図）コメント（対象：a）\n   内容：b',
+                     '2. (figure) Comment on: a\n   Note: b', '池 文言の直し\n1. broken']:
+            for other in ('-----', '\nunexpected'):
                 with self.subTest(item=item, other=other), self.assertRaisesRegex(ValueError, 'stray line'):
                     fw.parse_report(f'{report}{other}\n1. Read this.\n{item}')
+        # Text right under an item may be the rest of a wrapped line, not the end of the report.
+        with self.assertRaisesRegex(ValueError, 'stray line.*line two'):
+            fw.parse_report(report + '2. コメント（ページ全体）\n   内容：line one\nline two\n\n1. Read this.')
         # A broken item inside the report is still an error, whatever follows it.
         with self.assertRaisesRegex(ValueError, 'unparseable item 2'):
             fw.parse_report(report + '2. コメント（ページ全体） 内容：b\n---\n1. Read this.')

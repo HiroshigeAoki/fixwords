@@ -248,16 +248,20 @@ def place_hint(label):
 TITLE = re.compile(r'^(.*?) ?文言の直し$|^(?:(.*) )?— Wording changes$')
 VERDICTS = re.compile(r'^(?:判定（\d+件中 \d+件）|Verdicts \(\d+ of \d+\))$')
 # The first line of an item as the page writes it, unlike a numbered line of someone's own text.
-ITEM = re.compile(r'^\d+\. (?:（図）|\(figure\) )?(?:元[：（]|削除[：（]|コメント（|(?:Before|Delete)(?:: ?| \(occurrence )'
+ITEM = re.compile(r'^\d+\. (?:（図）|\(figure\) )?(?:元[：:（]|削除[：:（]|コメント（|(?:Before|Delete)(?:[：:]| \(occurrence )'
                   r'|Comment (?:on: |\(whole page\)))')
 # A line of dashes closes a quoted report; the page never writes one.
 RULE = re.compile(r'^-{3,}$')
 
 
-def text_follows(lines):
-    """Whether the report ended before these lines: they hold no item and no other report."""
-    numbered = any(re.match(r'\d+\. ', line) for line in lines)
-    return not any(ITEM.match(line) or numbered and TITLE.match(line) for line in lines)
+def text_follows(body, start):
+    """Whether the report ended before body[start], a line that is not an item."""
+    rest = body[start:]
+    if not any(re.match(r'\d+\. ', line) for line in rest):
+        return True
+    # Right under an item, the line may be the rest of a wrapped value; that must not be cut off unnoticed.
+    apart = RULE.match(rest[0]) or start == 0 or not body[start - 1]
+    return bool(apart) and not any(ITEM.match(line) or TITLE.match(line) for line in rest)
 
 
 def report_lines(text):
@@ -312,7 +316,7 @@ def parse_report(text):
             continue
         match = re.match(r'(\d+)\. (.*)', line)
         if not match:
-            if text_follows(body[index - 1:]):
+            if text_follows(body, index - 1):
                 break
             raise ValueError(f'stray line: {line!r}')
         number, label = match.groups()
