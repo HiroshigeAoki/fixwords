@@ -124,6 +124,38 @@ class LearnTest(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, 'stray line.*unexpected'):
             fw.parse_report(report + '\nunexpected\n2. 元：出来る\n   新：できる')
 
+    def test_numbered_text_after_the_report(self):
+        edit = '1. 元：出来る\n   新：できる'
+        comment = '2. コメント（対象：門）\n   内容：高さは？'
+        verdicts = '判定（2件中 2件）\nOK：門, 塀'
+        tail = '1. Save it unchanged.\n2. Comment 2: ask the gardener.\n   Then report.'
+        cases = [
+            # A message that quotes the report between rules, then lists its own steps.
+            (f'-----\n庭 文言の直し\n\n{edit}\n\n{comment}\n-----\nPlease:\n{tail}', 2),
+            (f'-----\n庭 文言の直し\n\n{verdicts}\n\n{edit}\n-----\n\n{tail}', 1),
+            # The rule stands directly under the verdicts, and the steps are the first numbered lines.
+            (f'-----\n庭 文言の直し\n\n{verdicts}\n-----\n\n{tail}', 0),
+            (f'庭 文言の直し\n\n{verdicts}\n\n(End of the text.)\nNext:\n{tail}', 0),
+            (f'庭 文言の直し\n\n{edit}\n\nMy reading; check it first:\n{tail}', 1),
+            ('---\nGarden — Wording changes\n\n1. Before: utilize\n   After: use\n---\n' + tail, 1),
+        ]
+        for text, count in cases:
+            with self.subTest(text=text):
+                self.assertEqual(sum(len(fw.parse_report(x)) for x in fw.split_reports(text)), count)
+
+    def test_report_items_after_other_text_are_never_dropped(self):
+        report = '庭 文言の直し\n1. 元：出来る\n   新：できる\n'
+        for item in ['2. 元：a\n   新：b', '2. 元（2か所目／全3か所）：a\n   新：b', '2. （図）元：a\n   新：b',
+                     '2. コメント（ページ全体）\n   内容：b', '2. コメント（対象：a）\n   内容：b', '2. 削除：a',
+                     '2. Before: a\n   After: b', '2. Comment on: a\n   Note: b', '2. Comment (whole page)\n   Note: b',
+                     '2. Delete: a', '2. (figure) Before: a\n   After: b']:
+            for other in ('-----', 'unexpected'):
+                with self.subTest(item=item, other=other), self.assertRaisesRegex(ValueError, 'stray line'):
+                    fw.parse_report(f'{report}{other}\n1. Read this.\n{item}')
+        # A broken item inside the report is still an error, whatever follows it.
+        with self.assertRaisesRegex(ValueError, 'unparseable item 2'):
+            fw.parse_report(report + '2. コメント（ページ全体） 内容：b\n---\n1. Read this.')
+
     def test_review12_bom_empty_title(self):
         for title, doc in [('文言の直し', ''), ('— Wording changes', ''), ('庭 文言の直し', '庭')]:
             row = fw.parse_report('\ufeff' + title + '\n1. Before: utilize\n   After: use')[0]
